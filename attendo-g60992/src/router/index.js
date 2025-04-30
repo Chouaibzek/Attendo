@@ -3,24 +3,42 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { supabase } from '../supabase'
 import AccueilView from '../views/AccueilView.vue'
 import SessionsView from '../views/SessionsView.vue'
-import AProposView from '../views/AproposView.vue'
+import SessionMonthView from '../views/SessionMonthView.vue'
+import AProposView from '../views/AProposView.vue'
 
 const routes = [
   {
     path: '/',
-    name: 'accueil',
-    component: AccueilView
+    component: AccueilView,
+    meta: {
+      breadcrumb: 'Accueil'
+    }
   },
   {
     path: '/sessions',
-    name: 'sessions',
     component: SessionsView,
-    meta: { requiresAuth: true }
+    meta: {
+      requiresAuth: true,
+      breadcrumb: 'sessions'
+    }
+  },
+  {
+    path: '/sessions/:id',
+    component: SessionMonthView,
+    meta: {
+      requiresAuth: true,
+      breadcrumb: route => {
+        // Ici on pourrait récupérer le label dynamiquement, mais gardons simple
+        return 'détail session'
+      }
+    }
   },
   {
     path: '/apropos',
-    name: 'apropos',
-    component: AProposView
+    component: AProposView,
+    meta: {
+      breadcrumb: 'À propos'
+    }
   }
 ]
 
