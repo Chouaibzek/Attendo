@@ -1,19 +1,24 @@
 <template>
   <div id="app" class="min-h-screen w-full">
-    <!-- Header avec fond noir et titre violet -->
+    <!-- Header avec titre -->
     <header class="bg-black py-4 text-center">
       <h1 class="text-purple-500 text-5xl font-bold">Attendo</h1>
     </header>
 
-    <!-- Navigation blanche -->
+    <!-- Navigation avec authentification -->
     <nav class="bg-white border-b border-gray-200 px-6 py-3 flex justify-between items-center">
       <ul class="flex gap-6">
         <li><router-link to="/" class="text-gray-600 hover:text-gray-900 no-underline">Accueil</router-link></li>
-        <li><router-link to="/sessions" class="text-gray-600 hover:text-gray-900 no-underline">Sessions</router-link></li>
+        <li v-if="user"><router-link to="/sessions" class="text-gray-600 hover:text-gray-900 no-underline">Sessions</router-link></li>
         <li><router-link to="/apropos" class="text-gray-600 hover:text-gray-900 no-underline">À propos</router-link></li>
       </ul>
-      <button class="border border-gray-300 rounded px-4 py-1 hover:bg-gray-50">
-        Connexion avec Google
+
+      <!-- Bouton avec gestion explicite des événements -->
+      <button v-if="user" @click="handleSignOut" class="border border-gray-300 rounded px-4 py-1 hover:bg-gray-50">
+        Déconnexion
+      </button>
+      <button v-else @click="handleSignIn" class="border border-gray-300 rounded px-4 py-1 hover:bg-gray-50">
+        Connexion
       </button>
     </nav>
 
@@ -23,8 +28,56 @@
   </div>
 </template>
 
-<script>
-export default {
-  name: 'App',
-};
+<script setup>
+import { ref, onMounted } from 'vue'
+import { supabase } from './supabase'
+import { useRouter } from 'vue-router'
+
+const user = ref(null)
+const router = useRouter()
+
+onMounted(() => {
+  getUser()
+
+  // Écouter les changements d'authentification
+  supabase.auth.onAuthStateChange((_, session) => {
+    user.value = session?.user || null
+  })
+})
+
+async function getUser() {
+  const { data } = await supabase.auth.getSession()
+  user.value = data.session?.user || null
+}
+
+// Fonctions séparées pour la connexion et déconnexion
+async function handleSignIn() {
+  await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo: window.location.origin
+    }
+  })
+}
+
+async function handleSignOut() {
+  try {
+    // Débogage - vérifier si la fonction est appelée
+    console.log("Tentative de déconnexion...")
+
+    // Déconnexion de Supabase
+    const { error } = await supabase.auth.signOut()
+
+    if (error) {
+      console.error("Erreur lors de la déconnexion:", error)
+    } else {
+      console.log("Déconnexion réussie")
+      user.value = null
+      // Redirection explicite vers la page d'accueil
+      router.push('/')
+    }
+  } catch (err) {
+    console.error("Exception lors de la déconnexion:", err)
+  }
+}
 </script>

@@ -1,28 +1,48 @@
+// router/index.js
 import { createRouter, createWebHistory } from 'vue-router'
-
+import { supabase } from '../supabase'
 import AccueilView from '../views/AccueilView.vue'
 import SessionsView from '../views/SessionsView.vue'
 import AProposView from '../views/AproposView.vue'
 
+const routes = [
+  {
+    path: '/',
+    name: 'accueil',
+    component: AccueilView
+  },
+  {
+    path: '/sessions',
+    name: 'sessions',
+    component: SessionsView,
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/apropos',
+    name: 'apropos',
+    component: AProposView
+  }
+]
 
 const router = createRouter({
-  history: createWebHistory(import.meta.env.BASE_URL),
-  routes: [
-    {
-      path: '/',
-      component: AccueilView,
-    },
-    {
-      path: '/sessions',
-      component: SessionsView,
+  history: createWebHistory(),
+  routes
+})
 
-    },
-    {
-      path: '/apropos',
-      component: AProposView,
+// Navigation guard pour protéger les routes
+router.beforeEach(async (to, from, next) => {
+  const requiresAuth = to.matched.some(record => record.meta.requiresAuth)
 
+  if (requiresAuth) {
+    const { data } = await supabase.auth.getSession()
+    if (!data.session) {
+      next({ path: '/' })
+    } else {
+      next()
     }
-  ],
+  } else {
+    next()
+  }
 })
 
 export default router
