@@ -20,45 +20,37 @@
       </div>
     </div>
 
-    <!-- Formulaire d'ajout -->
-    <div class="mb-6">
-      <h2 class="text-xl text-gray-700 mb-4">Ajouter une session</h2>
+   <!-- Formulaire d'ajout -->
+<div class="mb-6">
+  <h2 class="text-xl text-gray-700 mb-4">Ajouter une session</h2>
 
-      <div class="bg-gray-100 p-4 rounded-md">
-        <div class="flex items-center gap-2">
-          <div class="flex-1 flex items-center">
-            <input
-              type="text"
-              v-model="newSession.ue"
-              placeholder="Nouvelle session"
-              class="border border-gray-300 py-2 px-3 rounded w-full"
-              :disabled="adding"
-            />
-            <div class="ml-2 text-purple-800">
-              <span class="inline-block w-6 h-6 text-center leading-6">ⓘ</span>
-            </div>
-          </div>
-
-          <div class="border-l border-gray-300 pl-4 ml-2">
-            <input
-              type="text"
-              v-model="newSession.month"
-              placeholder="juin"
-              class="border border-gray-300 py-2 px-3 rounded w-full"
-              :disabled="adding"
-            />
-          </div>
-
-          <button
-            @click="addSession"
-            :disabled="adding || !newSession.ue || !newSession.month"
-            class="bg-white border border-gray-300 rounded px-5 py-2 text-gray-700 hover:bg-gray-50 ml-2"
-          >
-            {{ adding ? 'Ajout en cours...' : 'Ajouter' }}
-          </button>
-        </div>
+  <div class="bg-gray-100 p-4 rounded-md">
+    <div class="flex items-center gap-2">
+      <div class="flex items-center">
+        <span class="text-gray-700 mr-3">Nouvelle session</span>
+        <span class="text-purple-800">ⓘ</span>
       </div>
+
+      <div class="flex-1">
+        <input
+          type="text"
+          v-model="newSession.label"
+          placeholder="juin"
+          class="border border-gray-300 py-2 px-3 rounded w-full"
+          :disabled="adding"
+        />
+      </div>
+
+      <button
+        @click="addSession"
+        :disabled="adding || !newSession.label"
+        class="bg-white border border-gray-300 rounded px-5 py-2 text-gray-700 hover:bg-gray-50 ml-2"
+      >
+        {{ adding ? 'Ajout en cours...' : 'Ajouter' }}
+      </button>
     </div>
+  </div>
+</div>
 
     <!-- Message de notification -->
     <div v-if="notification"
@@ -84,9 +76,9 @@ const loading = ref(false)
 const adding = ref(false)
 const notification = ref(null)
 
+// État
 const newSession = ref({
-  ue: '',
-  month: 'juin'
+  label: ''
 })
 
 // Afficher une notification
@@ -117,53 +109,39 @@ async function loadMonths() {
 
 // Ajouter une session
 async function addSession() {
-  if (!newSession.value.ue || !newSession.value.month) {
-    showNotification("Veuillez saisir le nom de l'UE et le mois", 'error')
+  if (!newSession.value.label) {
+    showNotification("Veuillez saisir le nom de la session", 'error')
     return
   }
 
   adding.value = true
   try {
-    // 1. Vérifier si le mois existe déjà
-    let monthId
-    const { data: existingMonth, error: monthError } = await supabase
+    // Vérifier si la session existe déjà
+    const { data: existingSession} = await supabase
       .from('session')
       .select('*')
-      .eq('label', newSession.value.month)
-      .single()
+      .eq('label', newSession.value.label)
+      .maybeSingle()
 
-    // 2. Créer le mois s'il n'existe pas
-    if (monthError) {
-      const { data: newMonth, error: createError } = await supabase
-        .from('session')
-        .insert([{ label: newSession.value.month }])
-        .select()
-
-      if (createError) throw createError
-      monthId = newMonth[0].id
-
-      // Ajouter le nouveau mois localement
-      months.value.push(newMonth[0])
-    } else {
-      monthId = existingMonth.id
+    if (existingSession) {
+      showNotification("Cette session existe déjà", 'error')
+      adding.value = false
+      return
     }
 
-    // 3. Ajouter la session
-    const { data: newCompo, error: compoError } = await supabase
-      .from('session_compo')
-      .insert([{
-        ue: newSession.value.ue,
-        session: monthId
-      }])
+    // Ajouter la nouvelle session
+    const { data: newSessionData, error: createError } = await supabase
+      .from('session')
+      .insert([{ label: newSession.value.label }])
       .select()
 
-    if (compoError) throw compoError
+    if (createError) throw createError
 
-    // 4. Réinitialiser le formulaire
-    newSession.value.ue = ''
+    // Ajouter la session à la liste locale
+    months.value.push(newSessionData[0])
 
-    // 5. Rediriger vers la page de détails du mois
-    router.push(`/sessions/${monthId}`)
+    // Réinitialiser le formulaire
+    newSession.value.label = ''
 
     showNotification("Session ajoutée avec succès!")
   } catch (error) {

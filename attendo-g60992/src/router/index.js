@@ -6,6 +6,7 @@ import SessionsView from '../views/SessionsView.vue'
 import SessionMonthView from '../views/SessionMonthView.vue'
 import AProposView from '../views/AProposView.vue'
 
+
 const routes = [
   {
     path: '/',
