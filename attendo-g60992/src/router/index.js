@@ -6,7 +6,8 @@ import SessionsView from '../views/SessionsView.vue'
 import SessionMonthView from '../views/SessionMonthView.vue'
 import AProposView from '../views/AProposView.vue'
 import UeEpreuvesView from '../views/UeEpreuvesView.vue'
-
+import EventRoomsView from '../views/EventRoomsView.vue'
+import LocalSupervisorView from '../views/LocalSupervisorView.vue'
 
 
 const routes = [
@@ -48,6 +49,22 @@ const routes = [
   meta: {
     requiresAuth: true,
     breadcrumb: 'ue'
+  }
+},
+{
+  path: '/sessions/:sessionId/ue/:ueId/event/:eventId',
+  component: EventRoomsView,
+  meta: {
+    requiresAuth: true,
+    breadcrumb: 'épreuve'
+  }
+},
+{
+  path: '/sessions/:sessionId/ue/:ueId/event/:eventId/room/:roomId',
+  component: LocalSupervisorView,
+  meta: {
+    requiresAuth: true,
+    breadcrumb: 'local'
   }
 }
 ]
