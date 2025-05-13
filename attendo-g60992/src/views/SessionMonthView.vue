@@ -21,14 +21,19 @@
       </div>
 
       <div v-if="!loading && sessions.length > 0" class="divide-y divide-gray-200">
-        <div
-          v-for="session in sessions"
-          :key="session.id"
-          class="p-4 hover:bg-gray-50"
-        >
-          <span class="text-blue-400">{{ session.ue }}</span>
-        </div>
-      </div>
+  <div
+    v-for="session in sessions"
+    :key="session.id"
+    class="p-4 hover:bg-gray-50"
+  >
+    <router-link
+  :to="`/sessions/${monthId}/ue/${session.ue}`"
+  class="text-blue-400 hover:text-blue-600"
+>
+  {{ session.ue }}
+</router-link>
+  </div>
+</div>
 
       <div v-else-if="!loading" class="p-4 text-center text-gray-500">
         Aucune session pour ce mois

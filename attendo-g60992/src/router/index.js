@@ -5,6 +5,8 @@ import AccueilView from '../views/AccueilView.vue'
 import SessionsView from '../views/SessionsView.vue'
 import SessionMonthView from '../views/SessionMonthView.vue'
 import AProposView from '../views/AProposView.vue'
+import UeEpreuvesView from '../views/UeEpreuvesView.vue'
+
 
 
 const routes = [
@@ -40,7 +42,14 @@ const routes = [
     meta: {
       breadcrumb: 'À propos'
     }
+  }, {
+  path: '/sessions/:sessionId/ue/:ueId',
+  component: UeEpreuvesView,
+  meta: {
+    requiresAuth: true,
+    breadcrumb: 'ue'
   }
+}
 ]
 
 const router = createRouter({
