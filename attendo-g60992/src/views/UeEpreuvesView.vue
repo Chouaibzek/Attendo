@@ -1,16 +1,7 @@
 <template>
   <div>
-
-    <!-- Fil d'Ariane personnalisé -->
-    <div class="text-sm text-blue-400 mb-4">
-      <router-link to="/" class="hover:underline">Accueil</router-link>
-      <span class="mx-2 text-blue-300">></span>
-      <router-link to="/sessions" class="hover:underline">sessions</router-link>
-      <span class="mx-2 text-blue-300">></span>
-      <router-link :to="`/sessions/${currentSessionId}`" class="hover:underline">session</router-link>
-      <span class="mx-2 text-blue-300">></span>
-      <span class="text-gray-500">ue</span>
-    </div>
+    <!-- Fil d'Ariane -->
+    <NavBreadcrumb />
 
     <!-- Titre -->
     <h1 class="text-2xl text-blue-500 my-4">
@@ -18,341 +9,215 @@
     </h1>
 
     <!-- Chargement -->
-    <div v-if="loading" class="text-center py-10">
-      <p class="text-gray-500">Chargement en cours...</p>
-    </div>
+    <LoadingMessage v-if="loading" message="Chargement des épreuves..." />
 
     <!-- Liste des épreuves -->
     <div v-else class="flex flex-wrap gap-4 mb-6">
-      <!-- Dans le v-for des épreuves, ajoutez un lien -->
-<div
-  v-for="epreuve in epreuves"
-  :key="epreuve.id"
-  class="w-48 h-48 bg-gray-100 rounded-md shadow-md flex flex-col items-center justify-center hover:bg-gray-50 transition-colors"
->
-  <router-link
-    :to="`/sessions/${sessionId}/ue/${ueId}/event/${epreuve.id}`"
-    class="text-gray-700 font-medium text-lg"
-  >
-    {{ epreuve.label }}
-  </router-link>
-</div>
+      <EpreuveCard
+        v-for="epreuve in epreuves"
+        :key="epreuve.id"
+        :label="epreuve.label"
+        :to="`/sessions/${sessionId}/ue/${ueId}/event/${epreuve.id}`"
+      />
 
-      <p v-if="epreuves.length === 0" class="text-gray-500 italic">
-        Aucune épreuve n'est définie pour cette UE
-      </p>
+      <EmptyState v-if="epreuves.length === 0" message="Aucune épreuve n'est définie pour cette UE" />
     </div>
 
     <!-- Ajout d'une épreuve -->
-    <div class="mb-6">
-      <h2 class="text-xl text-gray-700 mb-4 font-normal">Ajouter une épreuve</h2>
+    <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+      <h2 class="text-lg font-semibold text-gray-900 mb-4">Ajouter une épreuve</h2>
 
-      <div class="flex items-center gap-4">
-        <div class="flex items-center">
-          <label for="intitule" class="mr-2 text-gray-700">Intitulé :</label>
-          <input
-            type="text"
-            id="intitule"
-            v-model="newEpreuve"
-            placeholder="bilan, projet, examen..."
-            class="border border-gray-300 rounded py-2 px-3 w-64"
-          />
+      <div class="flex items-center gap-2">
+        <div class="border border-gray-300 px-4 py-2 bg-gray-100 rounded-l-md">
+          Intitulé
         </div>
 
+        <input
+          id="intitule"
+          v-model="newEpreuve"
+          placeholder="bilan, projet, examen..."
+          :disabled="isAdding"
+          class="border border-gray-300 px-4 py-2 w-64 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+        />
+
         <button
-          @click="addEpreuve"
-          class="bg-white border border-gray-300 rounded px-5 py-2 text-gray-700 hover:bg-gray-50 transition-colors"
-          :disabled="!newEpreuve.trim()"
+          @click="handleAddEpreuve"
+          class="bg-blue-500 hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white rounded-r-md px-6 py-2 font-medium transition-colors duration-200"
+          :disabled="!newEpreuve || isAdding"
         >
-          Créer
+          {{ isAdding ? 'Création...' : 'Créer' }}
         </button>
       </div>
     </div>
 
-    <!-- Message de notification -->
-    <div v-if="notification"
-         :class="[
-           'fixed bottom-4 right-4 px-4 py-2 rounded shadow-lg transition-opacity duration-300',
-           notification.type === 'success' ? 'bg-green-500 text-white' : 'bg-red-500 text-white'
-         ]">
-      {{ notification.message }}
-    </div>
+    <!-- Notification -->
+    <Notification :notification="currentNotification" />
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import NavBreadcrumb from '@/components/NavBreadcrumb.vue'
+import EpreuveCard from '@/components/EpreuveCard.vue'
+import LoadingMessage from '@/components/LoadingMessage.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import Input from '@/components/Input.vue'
+import Button from '@/components/Button.vue'
+import Notification from '@/components/Notification.vue'
 import { supabase } from '@/supabase'
 
 const route = useRoute()
 const router = useRouter()
-const debug = ref(true) // Mettre à false en production
 
-// Paramètres de route - version corrigée pour gérer les cas où les ID sont indéfinis
-const currentSessionId = computed(() => {
-  // Utiliser either id ou sessionId du paramètre route selon ce qui est disponible
-  return route.params.sessionId || route.params.id || null;
-})
-
-const currentUeId = computed(() => {
-  // Utiliser either ueId ou ue du paramètre route selon ce qui est disponible
-  return route.params.ueId || route.params.ue || null;
-})
-
-// Utiliser des références séparées pour les valeurs qui seront utilisées dans les requêtes
-// Cela permet de les définir correctement avant de les utiliser
-const sessionId = ref(null)
-const ueId = ref(null)
-
-// État
-const sessionName = ref('Session')
-const ueName = ref('UE')
-const sessionCompoId = ref(null) // ID de la liaison session_compo
+// État local
+const sessionName = ref('')
+const ueName = ref('')
 const epreuves = ref([])
 const newEpreuve = ref('')
-const loading = ref(true)
-const notification = ref(null)
+const isAdding = ref(false)
+const loading = ref(false)
+const currentNotification = ref(null)
 
-// Afficher une notification
+// Computed
+const sessionId = computed(() => route.params.sessionId)
+const ueId = computed(() => route.params.ueId)
+
+// Fonction pour afficher une notification
 function showNotification(message, type = 'success') {
-  notification.value = { message, type }
+  currentNotification.value = { message, type }
   setTimeout(() => {
-    notification.value = null
+    currentNotification.value = null
   }, 3000)
 }
 
-// Vérifier et configurer les paramètres au démarrage
-function setupParams() {
-  console.log("Paramètres de route complets:", route.params);
-
-  // Définir sessionId et ueId à partir des paramètres de route
-  sessionId.value = currentSessionId.value;
-  ueId.value = currentUeId.value;
-
-  console.log("Paramètres configurés:", {
-    sessionId: sessionId.value,
-    ueId: ueId.value
-  });
-
-  // AJOUTEZ CE CODE ICI - vérification pour "undefined" comme chaîne
-  if (sessionId.value === "undefined") {
-    console.error("ID de session est 'undefined'");
-    showNotification("Erreur: URL invalide - redirection vers la liste des sessions", 'error');
-    router.push('/sessions');
-    return false;
-  }
-
-  // Vérifier si les paramètres requis sont présents
-  if (!sessionId.value) {
-    console.error("ID de session manquant");
-    showNotification("Erreur: URL invalide - ID de session manquant", 'error');
-    router.push('/sessions');
-    return false;
-  }
-
-  if (!ueId.value) {
-    console.error("ID d'UE manquant");
-    showNotification("Erreur: URL invalide - ID d'UE manquant", 'error');
-    router.push(`/sessions/${sessionId.value}`);
-    return false;
-  }
-
-  // Utiliser les valeurs des paramètres pour les noms par défaut
-  sessionName.value = `Session ${sessionId.value}`;
-  ueName.value = ueId.value;
-
-  return true;
-}
-
-// Récupérer l'ID de la liaison session_compo de manière robuste
-async function getSessionCompoId() {
-  if (!sessionId.value || !ueId.value) {
-    console.error("Session ID ou UE ID manquant, impossible de récupérer session_compo");
-    return null;
-  }
-
-  console.log("Recherche session_compo pour session:", sessionId.value, "et UE:", ueId.value);
-
+// Charger les données
+async function loadData() {
+  loading.value = true
   try {
-    // Vérifier si la relation existe déjà
-    const { data, error: fetchError } = await supabase
-      .from('session_compo')
-      .select('id')
-      .eq('session', sessionId.value)
-      .eq('ue', ueId.value);
-
-    if (fetchError) {
-      console.error("Erreur lors de la recherche de session_compo:", fetchError);
-      throw fetchError;
-    }
-
-    // Si on a trouvé un résultat
-    if (data && data.length > 0) {
-      console.log("session_compo ID trouvé:", data[0].id);
-      return data[0].id;
-    }
-
-    // Si la relation n'existe pas, la créer
-    console.log("Aucune session_compo trouvée, création d'une nouvelle relation");
-    const { data: newData, error: insertError } = await supabase
-      .from('session_compo')
-      .insert([{
-        session: sessionId.value,
-        ue: ueId.value
-      }])
-      .select();
-
-    if (insertError) {
-      console.error("Erreur création session_compo:", insertError);
-      throw insertError;
-    }
-
-    if (newData && newData.length > 0) {
-      console.log("Nouvelle session_compo ID créée:", newData[0].id);
-      return newData[0].id;
-    } else {
-      throw new Error("Aucun ID retourné après création de session_compo");
-    }
-  } catch (error) {
-    console.error("Erreur lors de la récupération/création de session_compo:", error);
-    showNotification(`Erreur: ${error.message}`, 'error');
-    return null;
-  }
-}
-
-// Charger les détails de l'UE et ses épreuves
-async function loadUeDetails() {
-  loading.value = true;
-
-  // Vérifier que les paramètres sont correctement configurés
-  if (!setupParams()) {
-    loading.value = false;
-    return;
-  }
-
-  try {
-    // 1. Charger les détails de la session
+    // Charger les informations de la session
     const { data: sessionData, error: sessionError } = await supabase
       .from('session')
       .select('label')
       .eq('id', sessionId.value)
-      .single();
+      .single()
 
-    if (sessionError) {
-      console.error("Erreur lors de la récupération des détails de la session:", sessionError);
-      // On continue avec le nom par défaut déjà défini
-    } else if (sessionData) {
-      sessionName.value = sessionData.label;
-      console.log("Nom de session récupéré:", sessionName.value);
-    }
+    if (sessionError) throw sessionError
+    sessionName.value = sessionData.label
 
-    // 2. Récupérer le nom de l'UE si nécessaire (ici, on utilise déjà le code de l'UE)
-    // ueName.value est déjà défini avec ueId.value
+    // Définir le nom de l'UE (directement depuis le paramètre)
+    ueName.value = ueId.value
 
-    // 3. Récupérer l'ID de la liaison session_compo
-    const compoId = await getSessionCompoId();
+    // D'abord, trouver le session_compo correspondant
+    const { data: sessionCompoData, error: sessionCompoError } = await supabase
+      .from('session_compo')
+      .select('id')
+      .eq('session', sessionId.value)
+      .eq('ue', ueId.value)
+      .single()
 
-    if (!compoId) {
-      console.error("Impossible de récupérer l'ID session_compo");
-      showNotification("Erreur: Impossible de récupérer les données de liaison session-UE", 'error');
-      loading.value = false;
-      return;
-    }
+    if (sessionCompoError) throw sessionCompoError
 
-    sessionCompoId.value = compoId;
-    console.log("ID session_compo récupéré et assigné:", sessionCompoId.value);
-
-    // 4. Charger les épreuves pour cette liaison session_compo
-    await loadEpreuves();
-  } catch (error) {
-    console.error("Erreur chargement détails:", error);
-    showNotification(`Erreur: ${error.message}`, 'error');
-  } finally {
-    loading.value = false;
-  }
-}
-
-// Charger les épreuves
-async function loadEpreuves() {
-  if (!sessionCompoId.value) {
-    console.error("ID session_compo manquant, impossible de charger les épreuves");
-    return;
-  }
-
-  try {
-    console.log("Chargement des épreuves pour session_compo ID:", sessionCompoId.value);
-
-    // Récupérer les épreuves pour cette liaison session_compo
-    const { data, error } = await supabase
+    // Ensuite, charger les épreuves liées à ce session_compo
+    const { data: epreuvesData, error: epreuvesError } = await supabase
       .from('event')
       .select('*')
-      .eq('session_compo', sessionCompoId.value);
+      .eq('session_compo', sessionCompoData.id)
+      .order('label')
 
-    if (error) {
-      console.error("Erreur chargement épreuves:", error);
-      throw error;
-    }
+    if (epreuvesError) throw epreuvesError
+    epreuves.value = epreuvesData || []
 
-    epreuves.value = data || [];
-    console.log("Épreuves chargées:", epreuves.value);
   } catch (error) {
-    console.error("Erreur chargement épreuves:", error);
-    showNotification(`Erreur: ${error.message}`, 'error');
+    console.error("Erreur de chargement:", error)
+    showNotification(`Erreur de chargement: ${error.message}`, 'error')
+  } finally {
+    loading.value = false
   }
 }
 
 // Ajouter une épreuve
-async function addEpreuve() {
+async function handleAddEpreuve() {
   if (!newEpreuve.value.trim()) {
-    showNotification("Veuillez saisir un intitulé", "error");
-    return;
+    showNotification('Veuillez saisir le nom de l\'épreuve', 'error')
+    return
   }
 
-  if (!sessionCompoId.value) {
-    // Essayer de récupérer ou créer l'ID session_compo si manquant
-    const compoId = await getSessionCompoId();
-    if (!compoId) {
-      showNotification("Erreur: impossible d'ajouter une épreuve, identifiant manquant", "error");
-      return;
-    }
-    sessionCompoId.value = compoId;
-  }
-
+  isAdding.value = true
   try {
-    console.log("Ajout d'une épreuve pour session_compo:", sessionCompoId.value);
+    // D'abord, trouver le session_compo correspondant
+    const { data: sessionCompoData, error: sessionCompoError } = await supabase
+      .from('session_compo')
+      .select('id')
+      .eq('session', sessionId.value)
+      .eq('ue', ueId.value)
+      .single()
 
-    // Insérer l'épreuve dans la table event
+    if (sessionCompoError) throw sessionCompoError
+
+    // Vérifier si l'épreuve existe déjà
+    const { data: existing } = await supabase
+      .from('event')
+      .select('*')
+      .eq('session_compo', sessionCompoData.id)
+      .eq('label', newEpreuve.value.trim())
+      .maybeSingle()
+
+    if (existing) {
+      showNotification('Cette épreuve existe déjà pour cette UE', 'error')
+      return
+    }
+
+    // Créer la nouvelle épreuve
     const { data, error } = await supabase
       .from('event')
       .insert([{
-        label: newEpreuve.value.trim(),
-        session_compo: sessionCompoId.value,
-        completed: false // Valeur par défaut
+        session_compo: sessionCompoData.id,
+        label: newEpreuve.value.trim()
       }])
-      .select();
+      .select()
 
-    if (error) throw error;
+    if (error) throw error
 
     // Ajouter à la liste locale
-    if (data && data.length > 0) {
-      epreuves.value.push(data[0]);
-      console.log("Épreuve ajoutée:", data[0]);
-    }
+    epreuves.value.push(data[0])
+    newEpreuve.value = ''
+    showNotification('Épreuve créée avec succès!')
 
-    // Réinitialiser le formulaire
-    newEpreuve.value = '';
-
-    showNotification("Épreuve ajoutée avec succès");
   } catch (error) {
-    console.error("Erreur ajout épreuve:", error);
-    showNotification(`Erreur: ${error.message}`, 'error');
+    console.error("Erreur ajout épreuve:", error)
+    showNotification(`Erreur: ${error.message}`, 'error')
+  } finally {
+    isAdding.value = false
+  }
+}
+
+// Supprimer une épreuve
+async function handleDeleteEpreuve(epreuveId) {
+  if (!confirm('Êtes-vous sûr de vouloir supprimer cette épreuve ?')) {
+    return
+  }
+
+  try {
+    const { error } = await supabase
+      .from('event')
+      .delete()
+      .eq('id', epreuveId)
+
+    if (error) throw error
+
+    // Supprimer de la liste locale
+    epreuves.value = epreuves.value.filter(e => e.id !== epreuveId)
+    showNotification('Épreuve supprimée avec succès!')
+
+  } catch (error) {
+    console.error("Erreur suppression épreuve:", error)
+    showNotification(`Erreur: ${error.message}`, 'error')
   }
 }
 
 // Initialisation
 onMounted(() => {
-  console.log("UeEpreuvesView monté. Paramètres de route:", route.params);
-  loadUeDetails();
+  loadData()
 })
 </script>

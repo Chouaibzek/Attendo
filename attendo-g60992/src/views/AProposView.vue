@@ -6,7 +6,7 @@
       <div class="space-y-4">
         <div>
           <h2 class="text-lg font-semibold text-gray-700">Auteur</h2>
-          <p class="text-gray-600">Votre Nom</p>
+          <p class="text-gray-600">Zekhnini Chouaib</p>
         </div>
 
         <div>

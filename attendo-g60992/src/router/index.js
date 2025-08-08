@@ -31,10 +31,31 @@ const routes = [
     component: SessionMonthView,
     meta: {
       requiresAuth: true,
-      breadcrumb: route => {
-        // Ici on pourrait récupérer le label dynamiquement, mais gardons simple
-        return 'détail session'
-      }
+      breadcrumb: 'session'
+    }
+  },
+  {
+    path: '/sessions/:sessionId/ue/:ueId',
+    component: UeEpreuvesView,
+    meta: {
+      requiresAuth: true,
+      breadcrumb: 'ue'
+    }
+  },
+  {
+    path: '/sessions/:sessionId/ue/:ueId/event/:eventId',
+    component: EventRoomsView,
+    meta: {
+      requiresAuth: true,
+      breadcrumb: 'épreuve'
+    }
+  },
+  {
+    path: '/sessions/:sessionId/ue/:ueId/event/:eventId/room/:roomId',
+    component: LocalSupervisorView,
+    meta: {
+      requiresAuth: true,
+      breadcrumb: 'local'
     }
   },
   {
@@ -43,30 +64,7 @@ const routes = [
     meta: {
       breadcrumb: 'À propos'
     }
-  }, {
-  path: '/sessions/:sessionId/ue/:ueId',
-  component: UeEpreuvesView,
-  meta: {
-    requiresAuth: true,
-    breadcrumb: 'ue'
   }
-},
-{
-  path: '/sessions/:sessionId/ue/:ueId/event/:eventId',
-  component: EventRoomsView,
-  meta: {
-    requiresAuth: true,
-    breadcrumb: 'épreuve'
-  }
-},
-{
-  path: '/sessions/:sessionId/ue/:ueId/event/:eventId/room/:roomId',
-  component: LocalSupervisorView,
-  meta: {
-    requiresAuth: true,
-    breadcrumb: 'local'
-  }
-}
 ]
 
 const router = createRouter({

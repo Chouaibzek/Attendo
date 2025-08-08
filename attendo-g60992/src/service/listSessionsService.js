@@ -97,3 +97,68 @@ export async function getSessionMonths() {
     return []
   }
 }
+
+/**
+ * Récupère une session par son ID
+ * @param {number} id - ID de la session
+ * @returns {Promise<Object>} - Session trouvée
+ */
+export async function getSessionById(id) {
+  try {
+    const { data, error } = await supabase
+      .from('session')
+      .select('*')
+      .eq('id', id)
+      .single()
+
+    if (error) throw error
+    return data
+  } catch (error) {
+    console.error('Erreur lors de la récupération de la session:', error)
+    throw error
+  }
+}
+
+/**
+ * Met à jour une session
+ * @param {number} id - ID de la session
+ * @param {Object} updates - Données à mettre à jour
+ * @returns {Promise<Object>} - Session mise à jour
+ */
+export async function updateSession(id, updates) {
+  try {
+    const { data, error } = await supabase
+      .from('session')
+      .update(updates)
+      .eq('id', id)
+      .select()
+
+    if (error) throw error
+    return data[0]
+  } catch (error) {
+    console.error('Erreur lors de la mise à jour de la session:', error)
+    throw error
+  }
+}
+
+/**
+ * Récupère les statistiques des sessions
+ * @returns {Promise<Object>} - Statistiques
+ */
+export async function getSessionStats() {
+  try {
+    const { count, error } = await supabase
+      .from('session')
+      .select('*', { count: 'exact' })
+
+    if (error) throw error
+
+    return {
+      total: count || 0,
+      // Ajoutez d'autres statistiques si nécessaire
+    }
+  } catch (error) {
+    console.error('Erreur lors de la récupération des statistiques:', error)
+    return { total: 0 }
+  }
+}

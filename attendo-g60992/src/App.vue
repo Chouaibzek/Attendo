@@ -25,6 +25,9 @@
     <main class="w-full px-4 py-4">
       <router-view />
     </main>
+
+    <!-- Composant de notifications toast -->
+    <Notification :notification="currentNotification" />
   </div>
 </template>
 
@@ -32,9 +35,19 @@
 import { ref, onMounted } from 'vue'
 import { supabase } from './supabase'
 import { useRouter } from 'vue-router'
+import Notification from './components/Notification.vue'
 
 const user = ref(null)
 const router = useRouter()
+const currentNotification = ref(null)
+
+// Fonction pour afficher une notification
+function showNotification(message, type = 'success') {
+  currentNotification.value = { message, type }
+  setTimeout(() => {
+    currentNotification.value = null
+  }, 3000)
+}
 
 onMounted(() => {
   getUser()
@@ -46,38 +59,47 @@ onMounted(() => {
 })
 
 async function getUser() {
-  const { data } = await supabase.auth.getSession()
-  user.value = data.session?.user || null
+  try {
+    const { data } = await supabase.auth.getSession()
+    user.value = data.session?.user || null
+  } catch (error) {
+    console.error('Erreur lors de la récupération de l\'utilisateur:', error)
+  }
 }
 
 // Fonctions séparées pour la connexion et déconnexion
 async function handleSignIn() {
-  await supabase.auth.signInWithOAuth({
-    provider: 'google',
-    options: {
-      redirectTo: window.location.origin
-    }
-  })
+  try {
+    await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: window.location.origin
+      }
+    })
+  } catch (error) {
+    console.error('Erreur lors de la connexion:', error)
+    showNotification('Erreur lors de la connexion', 'error')
+  }
 }
 
 async function handleSignOut() {
   try {
-    // Débogage - vérifier si la fonction est appelée
     console.log("Tentative de déconnexion...")
 
-    // Déconnexion de Supabase
     const { error } = await supabase.auth.signOut()
 
     if (error) {
       console.error("Erreur lors de la déconnexion:", error)
+      showNotification('Erreur lors de la déconnexion', 'error')
     } else {
       console.log("Déconnexion réussie")
       user.value = null
-      // Redirection explicite vers la page d'accueil
+      showNotification('Déconnexion réussie', 'success')
       router.push('/')
     }
   } catch (err) {
     console.error("Exception lors de la déconnexion:", err)
+    showNotification('Erreur lors de la déconnexion', 'error')
   }
 }
 </script>

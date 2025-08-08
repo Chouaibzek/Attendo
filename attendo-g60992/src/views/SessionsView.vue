@@ -12,54 +12,51 @@
       </div>
 
       <div class="divide-y divide-gray-200">
-        <div v-for="month in months" :key="month.id" class="p-4 hover:bg-gray-50">
-          <router-link :to="`/sessions/${month.id}`" class="text-blue-400 hover:text-blue-600 no-underline">
-            {{ month.label }}
-          </router-link>
-        </div>
+        <LoadingMessage v-if="loading" message="Chargement des sessions..." />
+        <EmptyState v-else-if="months.length === 0" message="Aucune session disponible" />
+        <SessionCard
+          v-else
+          v-for="month in months"
+          :key="month.id"
+          :label="month.label"
+          :to="`/sessions/${month.id}`"
+        />
       </div>
     </div>
 
    <!-- Formulaire d'ajout -->
-<div class="mb-6">
-  <h2 class="text-xl text-gray-700 mb-4">Ajouter une session</h2>
+<div class="bg-white rounded-lg shadow-md p-6 mb-6">
+  <h2 class="text-lg font-semibold text-gray-900 mb-4">Ajouter une session</h2>
 
-  <div class="bg-gray-100 p-4 rounded-md">
-    <div class="flex items-center gap-2">
-      <div class="flex items-center">
-        <span class="text-gray-700 mr-3">Nouvelle session</span>
-        <span class="text-purple-800">ⓘ</span>
-      </div>
-
-      <div class="flex-1">
-        <input
-          type="text"
-          v-model="newSession.label"
-          placeholder="juin"
-          class="border border-gray-300 py-2 px-3 rounded w-full"
-          :disabled="adding"
-        />
-      </div>
-
-      <button
-        @click="addSession"
-        :disabled="adding || !newSession.label"
-        class="bg-white border border-gray-300 rounded px-5 py-2 text-gray-700 hover:bg-gray-50 ml-2"
-      >
-        {{ adding ? 'Ajout en cours...' : 'Ajouter' }}
-      </button>
+  <div class="flex items-center gap-2">
+    <div class="border border-gray-300 px-4 py-2 bg-gray-100 rounded-l-md">
+      Session
     </div>
+
+    <input
+      v-model="newSessionLabel"
+      placeholder="juin, septembre, janvier..."
+      :disabled="isAdding"
+      class="border border-gray-300 px-4 py-2 w-64 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+    />
+
+    <button
+      @click="handleAddSession"
+      class="bg-blue-500 hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white rounded-r-md px-6 py-2 font-medium transition-colors duration-200"
+      :disabled="!newSessionLabel || isAdding"
+    >
+      {{ isAdding ? 'Ajout en cours...' : 'Ajouter' }}
+    </button>
   </div>
 </div>
 
-    <!-- Message de notification -->
-    <div v-if="notification"
-         :class="[
-           'fixed bottom-4 right-4 px-4 py-2 rounded shadow-lg transition-opacity duration-300',
-           notification.type === 'success' ? 'bg-green-500 text-white' : 'bg-red-500 text-white'
-         ]">
-      {{ notification.message }}
-    </div>
+    <!-- Notification -->
+    <Notification
+      v-if="currentNotification"
+      :message="currentNotification.message"
+      :type="currentNotification.type"
+      @close="currentNotification = null"
+    />
   </div>
 </template>
 
@@ -67,40 +64,44 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import NavBreadcrumb from '@/components/NavBreadcrumb.vue'
+import SessionCard from '@/components/SessionCard.vue'
+import LoadingMessage from '@/components/LoadingMessage.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import Input from '@/components/Input.vue'
+import Button from '@/components/Button.vue'
+import Notification from '@/components/Notification.vue'
 import { supabase } from '@/supabase'
 
-// État
 const router = useRouter()
+
+// État local
 const months = ref([])
 const loading = ref(false)
-const adding = ref(false)
-const notification = ref(null)
+const newSessionLabel = ref('')
+const isAdding = ref(false)
+const currentNotification = ref(null)
 
-// État
-const newSession = ref({
-  label: ''
-})
-
-// Afficher une notification
+// Fonction pour afficher une notification
 function showNotification(message, type = 'success') {
-  notification.value = { message, type }
+  currentNotification.value = { message, type }
   setTimeout(() => {
-    notification.value = null
+    currentNotification.value = null
   }, 3000)
 }
 
-// Charger tous les mois
-async function loadMonths() {
+// Charger toutes les sessions
+async function loadSessions() {
   loading.value = true
   try {
     const { data, error } = await supabase
       .from('session')
       .select('*')
+      .order('id', { ascending: false })
 
     if (error) throw error
     months.value = data || []
   } catch (error) {
-    console.error("Erreur chargement mois:", error)
+    console.error("Erreur chargement sessions:", error)
     showNotification(`Erreur: ${error.message}`, 'error')
   } finally {
     loading.value = false
@@ -108,52 +109,51 @@ async function loadMonths() {
 }
 
 // Ajouter une session
-async function addSession() {
-  if (!newSession.value.label) {
-    showNotification("Veuillez saisir le nom de la session", 'error')
+async function handleAddSession() {
+  if (!newSessionLabel.value.trim()) {
+    showNotification('Veuillez saisir le nom de la session', 'error')
     return
   }
 
-  adding.value = true
+  isAdding.value = true
   try {
     // Vérifier si la session existe déjà
     const { data: existingSession} = await supabase
       .from('session')
       .select('*')
-      .eq('label', newSession.value.label)
+      .eq('label', newSessionLabel.value.trim())
       .maybeSingle()
 
     if (existingSession) {
       showNotification("Cette session existe déjà", 'error')
-      adding.value = false
       return
     }
 
     // Ajouter la nouvelle session
     const { data: newSessionData, error: createError } = await supabase
       .from('session')
-      .insert([{ label: newSession.value.label }])
+      .insert([{ label: newSessionLabel.value.trim() }])
       .select()
 
     if (createError) throw createError
 
     // Ajouter la session à la liste locale
-    months.value.push(newSessionData[0])
+    months.value.unshift(newSessionData[0])
 
     // Réinitialiser le formulaire
-    newSession.value.label = ''
+    newSessionLabel.value = ''
 
     showNotification("Session ajoutée avec succès!")
   } catch (error) {
     console.error("Erreur ajout session:", error)
     showNotification(`Erreur: ${error.message}`, 'error')
   } finally {
-    adding.value = false
+    isAdding.value = false
   }
 }
 
-// Initialisation
+// Charger les données au montage
 onMounted(async () => {
-  await loadMonths()
+  await loadSessions()
 })
 </script>

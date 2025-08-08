@@ -9,7 +9,7 @@
       <li v-for="(crumb, index) in breadcrumbs" :key="index" class="flex items-center">
         <span class="text-gray-400 mx-1">&gt;</span>
         <router-link
-          v-if="crumb.path"
+          v-if="crumb.path && index < breadcrumbs.length - 1"
           :to="crumb.path"
           class="text-blue-400 hover:text-blue-600 no-underline"
         >
@@ -29,20 +29,44 @@ import { useRoute } from 'vue-router'
 
 const route = useRoute()
 
-// Calcule les breadcrumbs en fonction de la route actuelle
+// Construit intelligemment le breadcrumb basé sur l'URL
 const breadcrumbs = computed(() => {
-  // On récupère les métadonnées des routes parentes
-  const matched = route.matched.filter(record => record.meta.breadcrumb)
+  const path = route.path
+  const breadcrumbs = []
 
-  return matched.map(record => {
-    const name = typeof record.meta.breadcrumb === 'function'
-      ? record.meta.breadcrumb(route)
-      : record.meta.breadcrumb
+  // Analyser l'URL pour construire le breadcrumb
+  if (path.startsWith('/sessions')) {
+    breadcrumbs.push({ name: 'sessions', path: '/sessions' })
 
-    return {
-      name,
-      path: record.path
+    if (path.includes('/sessions/') && !path.includes('/ue/')) {
+      // /sessions/:id
+      breadcrumbs.push({ name: 'session', path: null })
     }
-  })
+
+    if (path.includes('/ue/')) {
+      // /sessions/:sessionId/ue/:ueId
+      const sessionId = route.params.sessionId
+      breadcrumbs.push({ name: 'session', path: `/sessions/${sessionId}` })
+
+      const ueId = route.params.ueId
+      breadcrumbs.push({ name: 'ue', path: `/sessions/${sessionId}/ue/${ueId}` })
+    }
+
+    if (path.includes('/event/')) {
+      // /sessions/:sessionId/ue/:ueId/event/:eventId
+      breadcrumbs.push({ name: 'épreuve', path: null })
+    }
+
+    if (path.includes('/room/')) {
+      // /sessions/:sessionId/ue/:ueId/event/:eventId/room/:roomId
+      breadcrumbs.push({ name: 'local', path: null })
+    }
+  }
+
+  if (path === '/apropos') {
+    breadcrumbs.push({ name: 'À propos', path: null })
+  }
+
+  return breadcrumbs
 })
 </script>

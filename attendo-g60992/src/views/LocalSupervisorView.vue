@@ -1,19 +1,7 @@
 <template>
   <div>
     <!-- Fil d'Ariane -->
-    <div class="text-sm text-blue-400 mb-4">
-      <router-link to="/" class="hover:underline">Accueil</router-link>
-      <span class="mx-2 text-blue-300">></span>
-      <router-link to="/sessions" class="hover:underline">sessions</router-link>
-      <span class="mx-2 text-blue-300">></span>
-      <router-link :to="`/sessions/${sessionId}`" class="hover:underline">session</router-link>
-      <span class="mx-2 text-blue-300">></span>
-      <router-link :to="`/sessions/${sessionId}/ue/${ueId}`" class="hover:underline">ue</router-link>
-      <span class="mx-2 text-blue-300">></span>
-      <router-link :to="`/sessions/${sessionId}/ue/${ueId}/event/${eventId}`" class="hover:underline">épreuve</router-link>
-      <span class="mx-2 text-blue-300">></span>
-      <span class="text-gray-500">local</span>
-    </div>
+    <NavBreadcrumb />
 
     <h1 class="text-2xl text-blue-500 my-4">
       Prise de présence du local {{ roomLabel }} par {{ currentSupervisor || 'surveillant non défini' }}
@@ -124,13 +112,12 @@
     </div>
 
     <!-- Notification -->
-    <div v-if="notification" :class="[
-      'fixed bottom-4 right-4 px-4 py-2 rounded shadow-lg transition-opacity duration-300',
-      notification.type === 'success' ? 'bg-green-500 text-white' :
-      notification.type === 'error' ? 'bg-red-500 text-white' : 'bg-blue-500 text-white'
-    ]">
-      {{ notification.message }}
-    </div>
+    <Notification
+      v-if="currentNotification"
+      :message="currentNotification.message"
+      :type="currentNotification.type"
+      @close="currentNotification = null"
+    />
   </div>
 </template>
 
@@ -138,6 +125,7 @@
 import { ref, onMounted, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { supabase } from '@/supabase'
+import Notification from '@/components/Notification.vue'
 
 const route = useRoute()
 
@@ -154,7 +142,7 @@ const currentSupervisor = ref('')
 const teachers = ref([])
 const students = ref([])
 const loading = ref(true)
-const notification = ref(null)
+const currentNotification = ref(null)
 const showSupervisorList = ref(false)
 const roomCapacity = ref(0)
 
@@ -163,8 +151,8 @@ const presentCount = computed(() => students.value.filter(student => student.isP
 
 // Notifications
 function showNotification(message, type = 'success') {
-  notification.value = { message, type }
-  setTimeout(() => notification.value = null, 3000)
+  currentNotification.value = { message, type }
+  setTimeout(() => currentNotification.value = null, 3000)
 }
 
 // Gestion des surveillants
@@ -210,10 +198,17 @@ async function togglePresence(student) {
       if (findError && findError.code !== 'PGRST116') throw findError
 
       if (existingExam?.length > 0) {
-        const otherRoom = existingExam[0].examination_room.room
-        if (otherRoom !== roomLabel.value) {
-          showNotification(`Cet étudiant est déjà présent dans le local ${otherRoom}`, "error")
-          return
+        const examRecord = existingExam[0]
+
+        // Vérifier que examination_room existe et n'est pas null
+        if (examRecord.examination_room && examRecord.examination_room.room) {
+          const otherRoom = examRecord.examination_room.room
+          if (otherRoom !== roomLabel.value) {
+            showNotification(`Cet étudiant est déjà présent dans le local ${otherRoom}`, "error")
+            return
+          }
+        } else {
+          console.warn("Examination_room est null pour l'examen:", examRecord)
         }
       }
 

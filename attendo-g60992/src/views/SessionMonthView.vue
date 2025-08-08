@@ -1,311 +1,229 @@
 <template>
-  <div>
-    <!-- Fil d'Ariane personnalisé -->
-    <div class="text-sm text-blue-400 mb-4">
-      <router-link to="/" class="hover:underline">Accueil</router-link>
-      <span class="mx-2 text-blue-300">></span>
-      <router-link to="/sessions" class="hover:underline">sessions</router-link>
-      <span class="mx-2 text-blue-300">></span>
-      <span class="text-gray-500">session</span>
+  <div class="session-month">
+    <div class="head">
+      <NavBreadcrumb />
+      <h1 class="text-3xl text-blue-500 my-4">{{ monthName || 'Session' }}</h1>
     </div>
 
-    <!-- Titre et en-tête -->
-    <h1 class="text-2xl text-blue-500 my-4">
-      Session <span class="text-blue-600">{{ monthName }}</span>
-    </h1>
-
-    <!-- Liste des UEs -->
-    <div class="bg-white rounded-lg shadow-md mb-6 overflow-hidden">
+    <!-- Liste des UE -->
+    <div class="bg-white rounded-lg shadow-md mb-6">
       <div class="bg-gray-800 text-white py-2 px-4 font-semibold">
-        UE
+        UE DE LA SESSION
       </div>
 
-      <div v-if="!loading && sessions.length > 0" class="divide-y divide-gray-200">
-  <div
-    v-for="session in sessions"
-    :key="session.id"
-    class="p-4 hover:bg-gray-50"
-  >
-    <router-link
-  :to="`/sessions/${monthId}/ue/${session.ue}`"
-  class="text-blue-400 hover:text-blue-600"
->
-  {{ session.ue }}
-</router-link>
-  </div>
-</div>
-
-      <div v-else-if="!loading" class="p-4 text-center text-gray-500">
-        Aucune session pour ce mois
-      </div>
-
-      <div v-else class="p-4 text-center text-gray-400">
-        Chargement...
+      <div class="divide-y divide-gray-200">
+        <LoadingMessage v-if="loading" message="Chargement des UE..." />
+        <EmptyState v-else-if="sessionUes.length === 0" message="Aucune UE dans cette session" />
+        <SessionCard
+          v-else
+          v-for="ue in sessionUes"
+          :key="ue.id"
+          :label="ue.ue_label || ue.label"
+          :to="`/sessions/${monthId}/ue/${ue.ue_id || ue.id}`"
+        />
       </div>
     </div>
 
-    <!-- Ajout d'une UE -->
-    <div class="mb-6">
-      <h2 class="text-xl text-gray-700 mb-4">Ajouter une UE dans la session</h2>
+    <!-- Formulaire d'ajout d'UE -->
+    <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+      <h2 class="text-lg font-semibold text-gray-900 mb-4">Ajouter une UE à la session</h2>
 
-      <div class="bg-white rounded-lg shadow-md">
-        <div class="flex">
-          <div class="py-2 px-4 bg-gray-100 border border-gray-300 flex items-center">
-            Ajouter
-          </div>
-
-          <select
-            v-model="selectedUe"
-            class="flex-1 border-t border-b border-gray-300 py-2 px-4 focus:outline-none"
-          >
-            <option value="" disabled selected>Choisissez d'une ue</option>
-            <option v-for="ue in availableUes" :key="ue.id" :value="ue.id">
-              {{ ue.label }}
-            </option>
-          </select>
-
-          <button
-            @click="addUeToSession"
-            class="py-2 px-4 border border-gray-300 bg-white hover:bg-gray-50"
-          >
-            Ajouter l'UE
-          </button>
+      <div class="flex items-center gap-2">
+        <div class="border border-gray-300 px-4 py-2 bg-gray-100 rounded-l-md">
+          UE
         </div>
+
+        <Select
+          v-model="selectedUe"
+          :options="ueOptions"
+          placeholder="Sélectionner une UE"
+          :disabled="isAdding"
+          class="border border-gray-300 px-4 py-2 w-64 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+        />
+
+        <button
+          @click="handleAddUe"
+          class="bg-blue-500 hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white rounded-r-md px-6 py-2 font-medium transition-colors duration-200"
+          :disabled="!selectedUe || isAdding"
+        >
+          {{ isAdding ? 'Ajout en cours...' : 'Ajouter' }}
+        </button>
       </div>
     </div>
 
-    <!-- Message de notification -->
-    <div v-if="notification"
-         :class="[
-           'fixed bottom-4 right-4 px-4 py-2 rounded shadow-lg transition-opacity duration-300',
-           notification.type === 'success' ? 'bg-green-500 text-white' : 'bg-red-500 text-white'
-         ]">
-      {{ notification.message }}
-    </div>
+    <!-- Notification -->
+    <Notification :notification="currentNotification" />
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, computed } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { ref, computed, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
+import NavBreadcrumb from '@/components/NavBreadcrumb.vue'
+import SessionCard from '@/components/SessionCard.vue'
+import LoadingMessage from '@/components/LoadingMessage.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import Select from '@/components/Select.vue'
+import Button from '@/components/Button.vue'
+import Notification from '@/components/Notification.vue'
 import { supabase } from '@/supabase'
 
 const route = useRoute()
-const router = useRouter()
 
-// Utiliser un computed pour s'assurer que le paramètre est toujours à jour
-const monthId = computed(() => route.params.id || route.params.month)
+// État local
 const monthName = ref('')
-const sessions = ref([])
-const loading = ref(true)
-const notification = ref(null)
-
-// Variables pour les UEs
+const sessionUes = ref([])
 const availableUes = ref([])
 const selectedUe = ref('')
+const isAdding = ref(false)
+const loading = ref(false)
+const currentNotification = ref(null)
 
-// Afficher une notification
+// Computed
+const monthId = computed(() => route.params.id || route.params.month)
+const ueOptions = computed(() =>
+  availableUes.value.map(ue => ({
+    value: ue.id,
+    label: ue.label
+  }))
+)
+
+// Fonction pour afficher une notification
 function showNotification(message, type = 'success') {
-  notification.value = { message, type }
+  currentNotification.value = { message, type }
   setTimeout(() => {
-    notification.value = null
+    currentNotification.value = null
   }, 3000)
 }
 
-// Charger le mois et ses sessions
-async function loadMonthSessions() {
-  loading.value = true
+// Charger les informations de la session
+async function loadSessionInfo() {
   try {
-    console.log("Chargement des sessions pour l'ID:", monthId.value)
-
-    // 1. Obtenir les informations du mois
-    const { data: monthData, error: monthError } = await supabase
+    const { data, error } = await supabase
       .from('session')
-      .select('*')
+      .select('label')
       .eq('id', monthId.value)
       .single()
 
-    if (monthError) {
-      console.error("Erreur lors de la récupération des données du mois:", monthError)
-      showNotification(`Erreur: ${monthError.message}`, 'error')
-      return
-    }
-
-    console.log("Données du mois récupérées:", monthData)
-    monthName.value = monthData.label
-
-    // 2. Obtenir les session_compo pour ce mois
-    const { data: sessionData, error: sessionError } = await supabase
-      .from('session_compo')
-      .select('id, ue')
-      .eq('session', monthId.value)
-
-    if (sessionError) {
-      console.error("Erreur lors de la récupération des UEs:", sessionError)
-      showNotification(`Erreur: ${sessionError.message}`, 'error')
-      return
-    }
-
-    console.log("Sessions récupérées:", sessionData)
-
-    // Convertir en format affichable
-    sessions.value = sessionData.map(item => ({
-      id: item.id,
-      ue: item.ue // Directement le nom de l'UE
-    }))
-
-    // Charger les UEs disponibles
-    await loadAvailableUes()
+    if (error) throw error
+    monthName.value = data.label
   } catch (error) {
-    console.error("Erreur chargement sessions:", error)
+    console.error("Erreur chargement session:", error)
+    showNotification(`Erreur: ${error.message}`, 'error')
+  }
+}
+
+// Charger les UE de la session
+async function loadSessionUes() {
+  loading.value = true
+  try {
+    // Récupérer les UE de cette session via session_compo
+    const { data, error } = await supabase
+      .from('session_compo')
+      .select(`
+        id,
+        ue,
+        ue_info:ue (ue)
+      `)
+      .eq('session', monthId.value)
+      .order('ue')
+
+    if (error) throw error
+
+    // Transformer en format attendu
+    sessionUes.value = (data || []).map(item => ({
+      id: item.id,
+      ue_id: item.ue,
+      ue_label: item.ue
+    }))
+  } catch (error) {
+    console.error("Erreur chargement UE session:", error)
     showNotification(`Erreur: ${error.message}`, 'error')
   } finally {
     loading.value = false
   }
 }
 
-// Charger les UEs disponibles (non associées à la session)
+// Charger les UE disponibles
 async function loadAvailableUes() {
   try {
-    // 1. Récupérer toutes les UEs
-    const { data: allUes, error: uesError } = await supabase
+    // Récupérer toutes les UE depuis la table ue
+    const { data, error } = await supabase
       .from('ue')
-      .select('*')
-      .order('ue')  // Tri par nom d'UE
-
-    if (uesError) {
-      console.error("Erreur lors de la récupération des UEs:", uesError)
-      throw uesError
-    }
-
-    // 2. Récupérer les UEs déjà dans cette session
-    const { data: sessionUes, error: sessionError } = await supabase
-      .from('session_compo')
       .select('ue')
-      .eq('session', monthId.value)
+      .order('ue')
 
-    if (sessionError) {
-      console.error("Erreur lors de la récupération des UEs de la session:", sessionError)
-      throw sessionError
-    }
+    if (error) throw error
 
-    // 3. Filtrer pour ne garder que les UEs non utilisées
-    const usedUeNames = sessionUes.map(item => item.ue)
-
-    // Formater les données pour le select
-    availableUes.value = allUes
-      .filter(ueRecord => !usedUeNames.includes(ueRecord.ue))
-      .map(ueRecord => ({
-        id: ueRecord.ue,  // Utiliser le nom comme ID
-        label: ueRecord.ue // Utiliser le nom comme label
-      }))
-
-    console.log("UEs disponibles:", availableUes.value)
+    availableUes.value = (data || []).map(ue => ({
+      id: ue.ue,
+      label: ue.ue
+    }))
   } catch (error) {
-    console.error("Erreur chargement UEs disponibles:", error)
-    showNotification(`Erreur chargement UEs: ${error.message}`, 'error')
+    console.error("Erreur chargement UE:", error)
+    showNotification(`Erreur de chargement des UE: ${error.message}`, 'error')
   }
 }
 
 // Ajouter une UE à la session
-async function addUeToSession() {
+async function handleAddUe() {
   if (!selectedUe.value) {
-    showNotification("Veuillez sélectionner une UE", "error")
+    showNotification('Veuillez sélectionner une UE', 'error')
     return
   }
 
+  isAdding.value = true
   try {
-    console.log("Ajout de l'UE:", selectedUe.value, "à la session:", monthId.value)
+    // Vérifier si l'UE existe déjà dans cette session
+    const { data: existing } = await supabase
+      .from('session_compo')
+      .select('id')
+      .eq('session', monthId.value)
+      .eq('ue', selectedUe.value)
+      .maybeSingle()
 
-    // Insérer dans session_compo
-    const { data, error } = await supabase
+    if (existing) {
+      showNotification("Cette UE est déjà dans la session", 'error')
+      return
+    }
+
+    // Ajouter l'UE à la session via session_compo
+    const { data: newCompo, error: createError } = await supabase
       .from('session_compo')
       .insert([{
         session: monthId.value,
-        ue: selectedUe.value  // Le nom de l'UE directement
+        ue: selectedUe.value
       }])
-      .select()
+      .select('*')
 
-    if (error) {
-      console.error("Erreur lors de l'ajout de l'UE:", error)
-      throw error
+    if (createError) throw createError
+
+    // Ajouter à la liste locale
+    const newItem = {
+      id: newCompo[0].id,
+      ue_id: newCompo[0].ue,
+      ue_label: newCompo[0].ue
     }
+    sessionUes.value.unshift(newItem)
 
-    console.log("UE ajoutée avec succès:", data)
-
-    // Ajouter à la liste affichée
-    sessions.value.push({
-      id: data[0].id,
-      ue: selectedUe.value  // Le nom sélectionné
-    })
-
-    // Retirer des UEs disponibles
-    availableUes.value = availableUes.value.filter(ue => ue.id !== selectedUe.value)
-
-    // Réinitialiser la sélection
+    // Réinitialiser le formulaire
     selectedUe.value = ''
 
-    showNotification("UE ajoutée avec succès")
+    showNotification("UE ajoutée avec succès!")
   } catch (error) {
     console.error("Erreur ajout UE:", error)
     showNotification(`Erreur: ${error.message}`, 'error')
+  } finally {
+    isAdding.value = false
   }
 }
 
-// Supprimer une session
-async function deleteSession(id) {
-  try {
-    console.log("Suppression de l'UE avec ID:", id)
-
-    // 1. Récupérer l'UE avant suppression pour pouvoir la remettre dans les disponibles
-    const { data: ueData, error: ueError } = await supabase
-      .from('session_compo')
-      .select('ue')
-      .eq('id', id)
-      .single()
-
-    if (ueError) {
-      console.error("Erreur lors de la récupération des données d'UE:", ueError)
-      throw ueError
-    }
-
-    console.log("Données UE à supprimer:", ueData)
-
-    // 2. Supprimer l'entrée
-    const { error } = await supabase
-      .from('session_compo')
-      .delete()
-      .eq('id', id)
-
-    if (error) {
-      console.error("Erreur lors de la suppression:", error)
-      throw error
-    }
-
-    // 3. Mise à jour locale pour éviter le rechargement
-    sessions.value = sessions.value.filter(session => session.id !== id)
-
-    // 4. Ajouter l'UE supprimée aux UEs disponibles
-    if (ueData && ueData.ue) {
-      availableUes.value.push({
-        id: ueData.ue,
-        label: ueData.ue
-      })
-      // Trier pour garder l'ordre alphabétique
-      availableUes.value.sort((a, b) => a.label.localeCompare(b.label))
-      console.log("UE ajoutée aux disponibles:", ueData.ue)
-    }
-
-    showNotification("UE retirée de la session!")
-  } catch (error) {
-    console.error("Erreur suppression:", error)
-    showNotification(`Erreur: ${error.message}`, 'error')
-  }
-}
-
-// Initialisation
-onMounted(() => {
-  console.log("Composant monté. Paramètres de route:", route.params)
-  loadMonthSessions()
+// Charger les données au montage
+onMounted(async () => {
+  await Promise.all([
+    loadSessionInfo(),
+    loadSessionUes(),
+    loadAvailableUes()
+  ])
 })
 </script>
