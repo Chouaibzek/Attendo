@@ -41,18 +41,26 @@
           class="border border-gray-300 px-4 py-2 w-64 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
         />
 
-        <button
+        <Button
           @click="handleAddUe"
-          class="bg-blue-500 hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white rounded-r-md px-6 py-2 font-medium transition-colors duration-200"
           :disabled="!selectedUe || isAdding"
+          :loading="isAdding"
+          text="Ajouter"
+          variant="primary"
+          class="rounded-r-md"
         >
-          {{ isAdding ? 'Ajout en cours...' : 'Ajouter' }}
-        </button>
+        </Button>
       </div>
     </div>
 
     <!-- Notification -->
-    <Notification :notification="currentNotification" />
+    <Notification
+      v-if="currentNotification"
+      :message="currentNotification.message"
+      :type="currentNotification.type"
+      @close="currentNotification = null"
+    />
+
   </div>
 </template>
 

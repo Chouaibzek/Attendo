@@ -1,5 +1,6 @@
 <template>
   <div class="py-8 max-w-2xl mx-auto">
+    <NavBreadcrumb />
     <div class="bg-white shadow-lg rounded-lg p-6">
       <h1 class="text-2xl font-bold text-gray-800 mb-6 border-b pb-2">À propos de Attendo</h1>
 
@@ -36,3 +37,13 @@
     </div>
   </div>
 </template>
+
+<script>
+import NavBreadcrumb from '@/components/NavBreadcrumb.vue'
+
+export default {
+  components: {
+    NavBreadcrumb
+  }
+}
+</script>

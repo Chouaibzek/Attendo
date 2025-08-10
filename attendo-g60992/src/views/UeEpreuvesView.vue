@@ -29,29 +29,34 @@
 
       <div class="flex items-center gap-2">
         <div class="border border-gray-300 px-4 py-2 bg-gray-100 rounded-l-md">
-          Intitulé
+          Épreuve
         </div>
 
-        <input
-          id="intitule"
-          v-model="newEpreuve"
-          placeholder="bilan, projet, examen..."
+        <Input
+          v-model="newEpreuveName"
+          placeholder="Nom de l'épreuve"
           :disabled="isAdding"
-          class="border border-gray-300 px-4 py-2 w-64 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+          class="w-64"
         />
 
-        <button
+        <Button
           @click="handleAddEpreuve"
-          class="bg-blue-500 hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white rounded-r-md px-6 py-2 font-medium transition-colors duration-200"
-          :disabled="!newEpreuve || isAdding"
-        >
-          {{ isAdding ? 'Création...' : 'Créer' }}
-        </button>
+          :disabled="!newEpreuveName || isAdding"
+          :loading="isAdding"
+          text="Ajouter"
+          variant="primary"
+          class="rounded-r-md"
+        />
       </div>
     </div>
 
     <!-- Notification -->
-    <Notification :notification="currentNotification" />
+    <Notification
+      v-if="currentNotification"
+      :message="currentNotification.message"
+      :type="currentNotification.type"
+      @close="currentNotification = null"
+    />
   </div>
 </template>
 
@@ -74,7 +79,7 @@ const router = useRouter()
 const sessionName = ref('')
 const ueName = ref('')
 const epreuves = ref([])
-const newEpreuve = ref('')
+const newEpreuveName = ref('')
 const isAdding = ref(false)
 const loading = ref(false)
 const currentNotification = ref(null)
@@ -138,7 +143,7 @@ async function loadData() {
 
 // Ajouter une épreuve
 async function handleAddEpreuve() {
-  if (!newEpreuve.value.trim()) {
+  if (!newEpreuveName.value.trim()) {
     showNotification('Veuillez saisir le nom de l\'épreuve', 'error')
     return
   }
@@ -160,7 +165,7 @@ async function handleAddEpreuve() {
       .from('event')
       .select('*')
       .eq('session_compo', sessionCompoData.id)
-      .eq('label', newEpreuve.value.trim())
+      .eq('label', newEpreuveName.value.trim())
       .maybeSingle()
 
     if (existing) {
@@ -173,7 +178,7 @@ async function handleAddEpreuve() {
       .from('event')
       .insert([{
         session_compo: sessionCompoData.id,
-        label: newEpreuve.value.trim()
+        label: newEpreuveName.value.trim()
       }])
       .select()
 
@@ -181,7 +186,7 @@ async function handleAddEpreuve() {
 
     // Ajouter à la liste locale
     epreuves.value.push(data[0])
-    newEpreuve.value = ''
+    newEpreuveName.value = ''
     showNotification('Épreuve créée avec succès!')
 
   } catch (error) {

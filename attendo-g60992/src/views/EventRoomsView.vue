@@ -55,28 +55,32 @@
           Local
         </div>
 
-        <select
+        <Select
           v-model="selectedRoom"
-          class="border border-gray-300 px-4 py-2 w-64 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-        >
-          <option value="" disabled>Choisissez un local</option>
-          <option v-for="room in availableRooms" :key="room.label" :value="room.label">
-            {{ room.label }} (capacité: {{ room.capacity }})
-          </option>
-        </select>
+          :options="roomOptions"
+          placeholder="Choisir une salle"
+          :disabled="isAdding"
+          class="w-64"
+        />
 
-        <button
+        <Button
           @click="handleAddRoom"
-          class="bg-blue-500 hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white rounded-r-md px-6 py-2 font-medium transition-colors duration-200"
           :disabled="!selectedRoom || isAdding"
-        >
-          {{ isAdding ? 'Ajout...' : 'Ajouter' }}
-        </button>
+          :loading="isAdding"
+          text="Ajouter"
+          variant="primary"
+          class="rounded-r-md"
+        />
       </div>
     </div>
 
     <!-- Notification -->
-    <Notification :notification="currentNotification" />
+    <Notification
+      v-if="currentNotification"
+      :message="currentNotification.message"
+      :type="currentNotification.type"
+      @close="currentNotification = null"
+    />
   </div>
 </template>
 
@@ -88,6 +92,8 @@ import RoomCard from '@/components/RoomCard.vue'
 import LoadingMessage from '@/components/LoadingMessage.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import Notification from '@/components/Notification.vue'
+import Select from '@/components/Select.vue'
+import Button from '@/components/Button.vue'
 import { supabase } from '@/supabase'
 
 const route = useRoute()
@@ -102,6 +108,7 @@ const currentNotification = ref(null)
 const selectedRoom = ref(null)
 const availableRooms = ref([])
 const isAdding = ref(false)
+const roomOptions = ref([])
 
 // Computed pour les paramètres de route
 const sessionId = computed(() => route.params.sessionId)
@@ -261,6 +268,9 @@ async function loadAvailableRooms() {
 
     // 3. Filtrer pour ne garder que les locaux non utilisés
     availableRooms.value = allRooms.filter(room => !usedRoomLabelsInThisEvent.includes(room.label))
+
+    // 4. Mettre à jour les options pour le select
+    roomOptions.value = availableRooms.value.map(room => ({ label: room.label, value: room.label }))
   } catch (error) {
     console.error("Erreur lors du chargement des salles disponibles:", error)
     showNotification(`Erreur: ${error.message}`, 'error')

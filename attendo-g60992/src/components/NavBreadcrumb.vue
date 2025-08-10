@@ -52,13 +52,20 @@ const breadcrumbs = computed(() => {
       breadcrumbs.push({ name: 'ue', path: `/sessions/${sessionId}/ue/${ueId}` })
     }
 
-    if (path.includes('/event/')) {
+    if (path.includes('/event/') && !path.includes('/room/')) {
       // /sessions/:sessionId/ue/:ueId/event/:eventId
-      breadcrumbs.push({ name: 'épreuve', path: null })
+      const sessionId = route.params.sessionId
+      const ueId = route.params.ueId
+      const eventId = route.params.eventId
+      breadcrumbs.push({ name: 'épreuve', path: `/sessions/${sessionId}/ue/${ueId}/event/${eventId}` })
     }
 
     if (path.includes('/room/')) {
       // /sessions/:sessionId/ue/:ueId/event/:eventId/room/:roomId
+      const sessionId = route.params.sessionId
+      const ueId = route.params.ueId
+      const eventId = route.params.eventId
+      breadcrumbs.push({ name: 'épreuve', path: `/sessions/${sessionId}/ue/${ueId}/event/${eventId}` })
       breadcrumbs.push({ name: 'local', path: null })
     }
   }

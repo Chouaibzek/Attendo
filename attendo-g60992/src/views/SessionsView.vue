@@ -33,20 +33,21 @@
       Session
     </div>
 
-    <input
+    <Input
       v-model="newSessionLabel"
       placeholder="juin, septembre, janvier..."
       :disabled="isAdding"
-      class="border border-gray-300 px-4 py-2 w-64 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+      class="w-64"
     />
 
-    <button
+    <Button
       @click="handleAddSession"
-      class="bg-blue-500 hover:bg-blue-600 disabled:bg-gray-300 disabled:cursor-not-allowed text-white rounded-r-md px-6 py-2 font-medium transition-colors duration-200"
       :disabled="!newSessionLabel || isAdding"
-    >
-      {{ isAdding ? 'Ajout en cours...' : 'Ajouter' }}
-    </button>
+      :loading="isAdding"
+      text="Ajouter"
+      variant="primary"
+      class="rounded-r-md"
+    />
   </div>
 </div>
 

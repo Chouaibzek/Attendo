@@ -1,8 +1,8 @@
 <template>
-  <div>
-    <!-- Fil d'Ariane -->
+  <div class="local-supervisor">
     <NavBreadcrumb />
 
+    <!-- Fil d'Ariane -->
     <h1 class="text-2xl text-blue-500 my-4">
       Prise de présence du local {{ roomLabel }} par {{ currentSupervisor || 'surveillant non défini' }}
     </h1>
@@ -26,9 +26,12 @@
         </div>
       </div>
 
-      <button @click="assignSupervisor" class="px-4 py-2 bg-white border border-gray-300 border-l-0 rounded-r hover:bg-gray-50">
-        Définir le surveillant
-      </button>
+      <Button
+        @click="assignSupervisor"
+        text="Définir le surveillant"
+        variant="outline"
+        class="border-l-0 rounded-r"
+      />
     </div>
 
     <!-- Tableau des étudiants -->
@@ -118,6 +121,13 @@
       :type="currentNotification.type"
       @close="currentNotification = null"
     />
+
+    <!-- Correction de l'utilisation du composant Notification pour utiliser les props individuelles -->
+    <Notification
+      v-if="currentNotification"
+      v-bind="currentNotification"
+      @close="currentNotification = null"
+    />
   </div>
 </template>
 
@@ -126,6 +136,8 @@ import { ref, onMounted, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { supabase } from '@/supabase'
 import Notification from '@/components/Notification.vue'
+import Button from '@/components/Button.vue'
+import NavBreadcrumb from '@/components/NavBreadcrumb.vue'
 
 const route = useRoute()
 
