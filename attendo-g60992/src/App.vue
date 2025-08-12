@@ -27,7 +27,12 @@
     </main>
 
     <!-- Composant de notifications toast -->
-    <Notification :notification="currentNotification" />
+    <Notification
+      v-if="currentNotification"
+      :message="currentNotification.message"
+      :type="currentNotification.type"
+      @close="currentNotification = null"
+    />
   </div>
 </template>
 

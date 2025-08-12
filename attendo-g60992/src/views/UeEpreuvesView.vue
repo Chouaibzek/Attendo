@@ -44,7 +44,7 @@
           :disabled="!newEpreuveName || isAdding"
           :loading="isAdding"
           text="Ajouter"
-          variant="primary"
+          variant="add"
           class="rounded-r-md"
         />
       </div>
@@ -70,7 +70,8 @@ import EmptyState from '@/components/EmptyState.vue'
 import Input from '@/components/Input.vue'
 import Button from '@/components/Button.vue'
 import Notification from '@/components/Notification.vue'
-import { supabase } from '@/supabase'
+import { getSessionById } from '@/service/listSessionsService'
+import { getEpreuvesByUe, addEpreuve, deleteEpreuve } from '@/service/epreuveService'
 
 const route = useRoute()
 const router = useRouter()
@@ -101,37 +102,14 @@ async function loadData() {
   loading.value = true
   try {
     // Charger les informations de la session
-    const { data: sessionData, error: sessionError } = await supabase
-      .from('session')
-      .select('label')
-      .eq('id', sessionId.value)
-      .single()
-
-    if (sessionError) throw sessionError
-    sessionName.value = sessionData.label
+    const session = await getSessionById(sessionId.value)
+    sessionName.value = session.label
 
     // Définir le nom de l'UE (directement depuis le paramètre)
     ueName.value = ueId.value
 
-    // D'abord, trouver le session_compo correspondant
-    const { data: sessionCompoData, error: sessionCompoError } = await supabase
-      .from('session_compo')
-      .select('id')
-      .eq('session', sessionId.value)
-      .eq('ue', ueId.value)
-      .single()
-
-    if (sessionCompoError) throw sessionCompoError
-
-    // Ensuite, charger les épreuves liées à ce session_compo
-    const { data: epreuvesData, error: epreuvesError } = await supabase
-      .from('event')
-      .select('*')
-      .eq('session_compo', sessionCompoData.id)
-      .order('label')
-
-    if (epreuvesError) throw epreuvesError
-    epreuves.value = epreuvesData || []
+    // Charger les épreuves via le service
+    epreuves.value = await getEpreuvesByUe(sessionId.value, ueId.value)
 
   } catch (error) {
     console.error("Erreur de chargement:", error)
@@ -150,47 +128,15 @@ async function handleAddEpreuve() {
 
   isAdding.value = true
   try {
-    // D'abord, trouver le session_compo correspondant
-    const { data: sessionCompoData, error: sessionCompoError } = await supabase
-      .from('session_compo')
-      .select('id')
-      .eq('session', sessionId.value)
-      .eq('ue', ueId.value)
-      .single()
-
-    if (sessionCompoError) throw sessionCompoError
-
-    // Vérifier si l'épreuve existe déjà
-    const { data: existing } = await supabase
-      .from('event')
-      .select('*')
-      .eq('session_compo', sessionCompoData.id)
-      .eq('label', newEpreuveName.value.trim())
-      .maybeSingle()
-
-    if (existing) {
-      showNotification('Cette épreuve existe déjà pour cette UE', 'error')
-      return
-    }
-
-    // Créer la nouvelle épreuve
-    const { data, error } = await supabase
-      .from('event')
-      .insert([{
-        session_compo: sessionCompoData.id,
-        label: newEpreuveName.value.trim()
-      }])
-      .select()
-
-    if (error) throw error
+    const newEpreuve = await addEpreuve(sessionId.value, ueId.value, newEpreuveName.value.trim())
 
     // Ajouter à la liste locale
-    epreuves.value.push(data[0])
+    epreuves.value.push(newEpreuve)
     newEpreuveName.value = ''
     showNotification('Épreuve créée avec succès!')
 
   } catch (error) {
-    console.error("Erreur ajout épreuve:", error)
+    console.error("Erreur création épreuve:", error)
     showNotification(`Erreur: ${error.message}`, 'error')
   } finally {
     isAdding.value = false
@@ -204,12 +150,7 @@ async function handleDeleteEpreuve(epreuveId) {
   }
 
   try {
-    const { error } = await supabase
-      .from('event')
-      .delete()
-      .eq('id', epreuveId)
-
-    if (error) throw error
+    await deleteEpreuve(epreuveId)
 
     // Supprimer de la liste locale
     epreuves.value = epreuves.value.filter(e => e.id !== epreuveId)

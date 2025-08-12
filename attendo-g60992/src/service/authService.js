@@ -6,8 +6,8 @@ import { supabase } from '@/supabase'
 
 // Obtenir l'utilisateur actuel
 export async function getCurrentUser() {
-  const { data: { user } } = await supabase.auth.getUser()
-  return user
+  const { data } = await supabase.auth.getSession()
+  return data.session?.user || null
 }
 
 // Connexion avec Google
@@ -32,6 +32,6 @@ export async function signOut() {
 // Écouter les changements d'état d'authentification
 export function onAuthStateChange(callback) {
   return supabase.auth.onAuthStateChange((event, session) => {
-    callback(event, session?.user || null)
+    callback(session)
   })
 }

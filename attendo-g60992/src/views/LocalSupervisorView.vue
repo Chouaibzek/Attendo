@@ -29,7 +29,7 @@
       <Button
         @click="assignSupervisor"
         text="Définir le surveillant"
-        variant="outline"
+        variant="default"
         class="border-l-0 rounded-r"
       />
     </div>

@@ -46,7 +46,7 @@
           :disabled="!selectedUe || isAdding"
           :loading="isAdding"
           text="Ajouter"
-          variant="primary"
+          variant="add"
           class="rounded-r-md"
         >
         </Button>
@@ -74,7 +74,8 @@ import EmptyState from '@/components/EmptyState.vue'
 import Select from '@/components/Select.vue'
 import Button from '@/components/Button.vue'
 import Notification from '@/components/Notification.vue'
-import { supabase } from '@/supabase'
+import { getSessionById } from '@/service/listSessionsService'
+import { getUesBySession, getAvailableUeForSession, addUeToSession } from '@/service/ueService'
 
 const route = useRoute()
 
@@ -107,14 +108,8 @@ function showNotification(message, type = 'success') {
 // Charger les informations de la session
 async function loadSessionInfo() {
   try {
-    const { data, error } = await supabase
-      .from('session')
-      .select('label')
-      .eq('id', monthId.value)
-      .single()
-
-    if (error) throw error
-    monthName.value = data.label
+    const session = await getSessionById(monthId.value)
+    monthName.value = session.label
   } catch (error) {
     console.error("Erreur chargement session:", error)
     showNotification(`Erreur: ${error.message}`, 'error')
@@ -125,25 +120,7 @@ async function loadSessionInfo() {
 async function loadSessionUes() {
   loading.value = true
   try {
-    // Récupérer les UE de cette session via session_compo
-    const { data, error } = await supabase
-      .from('session_compo')
-      .select(`
-        id,
-        ue,
-        ue_info:ue (ue)
-      `)
-      .eq('session', monthId.value)
-      .order('ue')
-
-    if (error) throw error
-
-    // Transformer en format attendu
-    sessionUes.value = (data || []).map(item => ({
-      id: item.id,
-      ue_id: item.ue,
-      ue_label: item.ue
-    }))
+    sessionUes.value = await getUesBySession(monthId.value)
   } catch (error) {
     console.error("Erreur chargement UE session:", error)
     showNotification(`Erreur: ${error.message}`, 'error')
@@ -155,20 +132,11 @@ async function loadSessionUes() {
 // Charger les UE disponibles
 async function loadAvailableUes() {
   try {
-    // Récupérer toutes les UE depuis la table ue
-    const { data, error } = await supabase
-      .from('ue')
-      .select('ue')
-      .order('ue')
-
-    if (error) throw error
-
-    availableUes.value = (data || []).map(ue => ({
-      id: ue.ue,
-      label: ue.ue
-    }))
+    const ues = await getAvailableUeForSession()
+    availableUes.value = ues
+    // ueOptions est automatiquement calculé via computed
   } catch (error) {
-    console.error("Erreur chargement UE:", error)
+    console.error("Erreur chargement UE disponibles:", error)
     showNotification(`Erreur de chargement des UE: ${error.message}`, 'error')
   }
 }
@@ -182,36 +150,9 @@ async function handleAddUe() {
 
   isAdding.value = true
   try {
-    // Vérifier si l'UE existe déjà dans cette session
-    const { data: existing } = await supabase
-      .from('session_compo')
-      .select('id')
-      .eq('session', monthId.value)
-      .eq('ue', selectedUe.value)
-      .maybeSingle()
-
-    if (existing) {
-      showNotification("Cette UE est déjà dans la session", 'error')
-      return
-    }
-
-    // Ajouter l'UE à la session via session_compo
-    const { data: newCompo, error: createError } = await supabase
-      .from('session_compo')
-      .insert([{
-        session: monthId.value,
-        ue: selectedUe.value
-      }])
-      .select('*')
-
-    if (createError) throw createError
+    const newItem = await addUeToSession(monthId.value, selectedUe.value)
 
     // Ajouter à la liste locale
-    const newItem = {
-      id: newCompo[0].id,
-      ue_id: newCompo[0].ue,
-      ue_label: newCompo[0].ue
-    }
     sessionUes.value.unshift(newItem)
 
     // Réinitialiser le formulaire

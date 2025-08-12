@@ -4,7 +4,7 @@
 import { supabase } from '@/supabase'
 
 /**
- * Récupère les épreuves d'une UE dans une session
+ * Récupère les épreuves d'une UE dans une session (correspond à loadData de UeEpreuvesView)
  * @param {string} sessionId - ID de la session
  * @param {string} ueId - ID de l'UE
  * @returns {Promise<Array>} Liste des épreuves
@@ -31,13 +31,13 @@ export async function getEpreuvesByUe(sessionId, ueId) {
     if (error) throw error
     return data || []
   } catch (error) {
-    console.error('Erreur lors de la récupération des épreuves:', error)
+    console.error("Erreur de chargement:", error)
     throw error
   }
 }
 
 /**
- * Ajoute une nouvelle épreuve à une UE dans une session
+ * Ajoute une nouvelle épreuve à une UE dans une session (correspond à handleAddEpreuve de UeEpreuvesView)
  * @param {string} sessionId - ID de la session
  * @param {string} ueId - ID de l'UE
  * @param {string} eventLabel - Nom de l'épreuve
@@ -75,12 +75,30 @@ export async function addEpreuve(sessionId, ueId, eventLabel) {
         label: eventLabel
       }])
       .select()
-      .single()
 
     if (error) throw error
-    return data
+    return data[0]
   } catch (error) {
-    console.error('Erreur lors de l\'ajout de l\'épreuve:', error)
+    console.error("Erreur création épreuve:", error)
+    throw error
+  }
+}
+
+/**
+ * Supprime une épreuve (correspond à handleDeleteEpreuve de UeEpreuvesView)
+ * @param {string} epreuveId - ID de l'épreuve à supprimer
+ * @returns {Promise<void>}
+ */
+export async function deleteEpreuve(epreuveId) {
+  try {
+    const { error } = await supabase
+      .from('event')
+      .delete()
+      .eq('id', epreuveId)
+
+    if (error) throw error
+  } catch (error) {
+    console.error("Erreur suppression épreuve:", error)
     throw error
   }
 }

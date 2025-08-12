@@ -1,18 +1,17 @@
-import { supabase } from '../supabase'
-
 /**
  * Service pour la gestion des salles d'examen
- * Centralise la logique métier existante liée aux salles et à leur assignation aux épreuves
  */
+import { supabase } from '@/supabase'
 
 /**
- * Récupère les salles assignées à une épreuve spécifique
- * @param {number} eventId - ID de l'épreuve
- * @returns {Promise<Array>} - Liste des salles avec leurs détails
+ * Récupère les salles d'examen d'une épreuve (correspond à loadData de EventRoomsView)
+ * @param {string} eventId - ID de l'épreuve
+ * @returns {Promise<Array>} Liste des salles d'examen avec occupation
  */
 export async function getRoomsByEpreuve(eventId) {
   try {
-    const { data, error } = await supabase
+    // Charger les salles d'examen
+    const { data: roomsData, error: roomsError } = await supabase
       .from('examination_room')
       .select(`
         id,
@@ -22,34 +21,57 @@ export async function getRoomsByEpreuve(eventId) {
           label,
           capacity
         ),
-        teacher_info:teacher (
+        supervisor_info:teacher (
+          acro,
           names
         )
       `)
       .eq('event', eventId)
+      .order('room')
 
-    if (error) throw error
+    if (roomsError) {
+      console.error("Erreur requête examination_room:", roomsError)
+      throw roomsError
+    }
 
     // Transformer les données pour l'affichage
-    return data?.map(room => ({
+    const examinationRooms = roomsData?.map(room => ({
       id: room.id,
-      name: room.room || room.room_info?.label || 'Local',
+      name: room.room || 'Local non défini',
       capacity: room.room_info?.capacity || 0,
-      supervisor: room.teacher_info?.names || room.supervisor || 'Non assigné',
-      occupancy: 0 // Calculé dynamiquement si nécessaire
+      occupancy: 0,
+      supervisor: room.supervisor_info?.names || room.supervisor || 'Non assigné',
+      room: room.room // Garder pour compatibilité
     })) || []
+
+    // Charger l'occupation des salles
+    for (const room of examinationRooms) {
+      const { count, error: countError } = await supabase
+        .from('examination')
+        .select('id', { count: 'exact' })
+        .eq('examination_room', room.id)
+
+      if (countError) {
+        console.warn(`Erreur lors du comptage des examens dans la salle ${room.room}:`, countError)
+      }
+
+      room.occupancy = count || 0
+    }
+
+    return examinationRooms
   } catch (error) {
-    console.error('Erreur lors de la récupération des salles de l\'épreuve:', error)
+    console.error("Erreur de chargement:", error)
     throw error
   }
 }
 
 /**
- * Récupère toutes les salles disponibles (non encore assignées à l'épreuve)
- * @param {number} eventId - ID de l'épreuve
- * @returns {Promise<Array>} - Liste des salles disponibles
+ * Récupère les salles disponibles pour une épreuve (non encore assignées)
+ * @param {string} eventId - ID de l'épreuve
+ * @param {Array} currentExaminationRooms - Salles déjà assignées à cette épreuve
+ * @returns {Promise<Array>} Liste des salles disponibles
  */
-export async function getAvailableRooms(eventId) {
+export async function getAvailableRooms(eventId, currentExaminationRooms = []) {
   try {
     // 1. Récupérer toutes les salles
     const { data: allRooms, error: roomsError } = await supabase
@@ -57,68 +79,58 @@ export async function getAvailableRooms(eventId) {
       .select('*')
       .order('label')
 
-    if (roomsError) throw roomsError
+    if (roomsError) {
+      throw roomsError
+    }
 
-    // 2. Récupérer les salles déjà utilisées dans cette épreuve
-    const { data: usedRooms, error: usedError } = await supabase
-      .from('examination_room')
-      .select('room')
-      .eq('event', eventId)
+    // 2. Récupérer les locaux déjà utilisés dans cette épreuve (logique originale)
+    const usedRoomLabelsInThisEvent = currentExaminationRooms.map(room => room.room || room.name)
 
-    if (usedError) throw usedError
-
-    const usedRoomLabels = usedRooms?.map(room => room.room) || []
-
-    // 3. Filtrer pour ne garder que les salles non utilisées
-    return allRooms?.filter(room => !usedRoomLabels.includes(room.label)) || []
+    // 3. Filtrer pour ne garder que les locaux non utilisés
+    return allRooms?.filter(room => !usedRoomLabelsInThisEvent.includes(room.label)) || []
   } catch (error) {
-    console.error('Erreur lors du chargement des salles disponibles:', error)
+    console.error("Erreur lors du chargement des salles disponibles:", error)
     throw error
   }
 }
 
 /**
- * Ajoute une salle à une épreuve
- * @param {number} eventId - ID de l'épreuve
+ * Ajoute une salle à une épreuve (correspond à handleAddRoom de EventRoomsView)
+ * @param {string} eventId - ID de l'épreuve
  * @param {string} roomLabel - Label de la salle à ajouter
- * @returns {Promise<Object>} - Données de l'assignation créée
+ * @returns {Promise<Object>} La salle d'examen créée
  */
 export async function addRoomToEpreuve(eventId, roomLabel) {
   try {
-    if (!roomLabel) {
-      throw new Error('Le label de la salle est requis')
-    }
-
-    // Vérifier si la salle n'est pas déjà assignée
-    const { data: existing, error: checkError } = await supabase
-      .from('examination_room')
-      .select('id')
-      .eq('event', eventId)
-      .eq('room', roomLabel)
+    // Vérifier d'abord que la salle existe dans la table room
+    const { data: roomCheck, error: roomCheckError } = await supabase
+      .from('room')
+      .select('label, capacity')
+      .eq('label', roomLabel)
       .single()
 
-    if (checkError && checkError.code !== 'PGRST116') { // PGRST116 = no rows returned
-      throw checkError
+    if (roomCheckError || !roomCheck) {
+      throw new Error(`La salle "${roomLabel}" n'existe pas dans la base de données`)
     }
 
-    if (existing) {
-      throw new Error('Cette salle est déjà assignée à l\'épreuve')
-    }
-
-    // Créer l'assignation
+    // Créer une nouvelle entrée dans examination_room
     const { data, error } = await supabase
       .from('examination_room')
       .insert([{
         event: eventId,
         room: roomLabel,
-        supervisor: null // Sera configuré ultérieurement
+        supervisor: null // Sera configuré dans un écran ultérieur
       }])
       .select()
 
-    if (error) throw error
+    if (error) {
+      console.error("Erreur lors de l'ajout du local:", error)
+      throw error
+    }
+
     return data[0]
   } catch (error) {
-    console.error('Erreur lors de l\'ajout de la salle à l\'épreuve:', error)
+    console.error("Erreur lors de l'ajout du local:", error)
     throw error
   }
 }

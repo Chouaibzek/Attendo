@@ -1,59 +1,54 @@
 import { supabase } from '../supabase'
 
 /**
- * Récupère les sessions depuis Supabase
- * @param {string} month - Mois à filtrer (optionnel)
- * @returns {Promise<Array>} - Liste des sessions
+ * Récupère toutes les sessions depuis Supabase (correspond à loadSessions de SessionsView)
+ * @returns {Promise<Array>} - Liste des sessions triées par ID décroissant
  */
-export async function getSessions(month = null) {
+export async function getSessions() {
   try {
-    let query = supabase.from('session').select('*')  // 'session' au singulier
-
-    // Filtre par mois si fourni
-    if (month) {
-      query = query.eq('month', month.toLowerCase())
-    }
-
-    // Tri par date décroissante
-    query = query.order('date', { ascending: false })
-
-    const { data, error } = await query
+    const { data, error } = await supabase
+      .from('session')
+      .select('*')
+      .order('id', { ascending: false })
 
     if (error) throw error
     return data || []
   } catch (error) {
-    console.error('Erreur lors de la récupération des sessions:', error)
-    return []
+    console.error("Erreur chargement sessions:", error)
+    throw error // Propager l'erreur pour que la vue puisse la gérer
   }
 }
 
 /**
- * Ajoute une nouvelle session dans la base de données
- * @param {Object} session - Session à ajouter (title, month, date)
- * @returns {Promise<Object>} - Session ajoutée
+ * Ajoute une nouvelle session (correspond à handleAddSession de SessionsView)
+ * @param {string} sessionLabel - Nom de la session à ajouter
+ * @returns {Promise<Object>} - Session créée
  */
-export async function addSession(session) {
-  console.log("Service: tentative d'ajout", session);
+export async function addSession(sessionLabel) {
   try {
-    // Adapter les données au format attendu par la table
-    const sessionToInsert = {
-      label: session.title || session.label // Utiliser le title comme label
-    };
-
-    const { data, error } = await supabase
+    // Vérifier si la session existe déjà
+    const { data: existingSession } = await supabase
       .from('session')
-      .insert([sessionToInsert])
-      .select();
+      .select('*')
+      .eq('label', sessionLabel.trim())
+      .maybeSingle()
 
-    if (error) {
-      console.error("Erreur Supabase:", error);
-      throw error;
+    if (existingSession) {
+      throw new Error("Cette session existe déjà")
     }
-    console.log("Service: session ajoutée avec succès", data);
-    return data[0];
+
+    // Ajouter la nouvelle session
+    const { data: newSessionData, error: createError } = await supabase
+      .from('session')
+      .insert([{ label: sessionLabel.trim() }])
+      .select()
+
+    if (createError) throw createError
+
+    return newSessionData[0]
   } catch (error) {
-    console.error('Service: erreur lors de l\'ajout:', error);
-    throw error;
+    console.error("Erreur ajout session:", error)
+    throw error
   }
 }
 

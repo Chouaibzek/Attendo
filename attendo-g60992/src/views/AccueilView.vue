@@ -20,9 +20,9 @@
       <h1 class="text-2xl font-bold text-gray-800 mb-4">Bienvenue sur Attendo !</h1>
       <p class="text-lg text-gray-700 mb-6">Veuillez vous connecter pour accéder à toutes les fonctionnalités de l'application.</p>
       <Button
-        @click="signInWithGoogle"
+        @click="handleSignInWithGoogle"
         text="Connexion avec Google"
-        variant="outline"
+        variant="default"
         class="inline-flex items-center"
       />
     </div>
@@ -31,27 +31,22 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import { supabase } from '../supabase'
+import { getCurrentUser, signInWithGoogle, onAuthStateChange } from '@/service/authService'
 import Button from '@/components/Button.vue'
 
 const user = ref(null)
 
 onMounted(async () => {
-  const { data } = await supabase.auth.getSession()
-  user.value = data.session?.user || null
+  const currentUser = await getCurrentUser()
+  user.value = currentUser
 
   // Écouter les changements d'authentification
-  supabase.auth.onAuthStateChange((_, session) => {
+  onAuthStateChange((session) => {
     user.value = session?.user || null
   })
 })
 
-async function signInWithGoogle() {
-  await supabase.auth.signInWithOAuth({
-    provider: 'google',
-    options: {
-      redirectTo: window.location.origin
-    }
-  })
+async function handleSignInWithGoogle() {
+  await signInWithGoogle()
 }
 </script>

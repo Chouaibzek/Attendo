@@ -45,7 +45,7 @@
       :disabled="!newSessionLabel || isAdding"
       :loading="isAdding"
       text="Ajouter"
-      variant="primary"
+      variant="add"
       class="rounded-r-md"
     />
   </div>
@@ -71,7 +71,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import Input from '@/components/Input.vue'
 import Button from '@/components/Button.vue'
 import Notification from '@/components/Notification.vue'
-import { supabase } from '@/supabase'
+import { getSessions, addSession } from '@/service/listSessionsService'
 
 const router = useRouter()
 
@@ -94,13 +94,7 @@ function showNotification(message, type = 'success') {
 async function loadSessions() {
   loading.value = true
   try {
-    const { data, error } = await supabase
-      .from('session')
-      .select('*')
-      .order('id', { ascending: false })
-
-    if (error) throw error
-    months.value = data || []
+    months.value = await getSessions()
   } catch (error) {
     console.error("Erreur chargement sessions:", error)
     showNotification(`Erreur: ${error.message}`, 'error')
@@ -118,28 +112,10 @@ async function handleAddSession() {
 
   isAdding.value = true
   try {
-    // Vérifier si la session existe déjà
-    const { data: existingSession} = await supabase
-      .from('session')
-      .select('*')
-      .eq('label', newSessionLabel.value.trim())
-      .maybeSingle()
-
-    if (existingSession) {
-      showNotification("Cette session existe déjà", 'error')
-      return
-    }
-
-    // Ajouter la nouvelle session
-    const { data: newSessionData, error: createError } = await supabase
-      .from('session')
-      .insert([{ label: newSessionLabel.value.trim() }])
-      .select()
-
-    if (createError) throw createError
+    const newSession = await addSession(newSessionLabel.value.trim())
 
     // Ajouter la session à la liste locale
-    months.value.unshift(newSessionData[0])
+    months.value.unshift(newSession)
 
     // Réinitialiser le formulaire
     newSessionLabel.value = ''
