@@ -24,32 +24,16 @@
       </div>
     </div>
 
-   <!-- Formulaire d'ajout -->
-<div class="bg-white rounded-lg shadow-md p-6 mb-6">
-  <h2 class="text-lg font-semibold text-gray-900 mb-4">Ajouter une session</h2>
-
-  <div class="flex items-center gap-2">
-    <div class="border border-gray-300 px-4 py-2 bg-gray-100 rounded-l-md">
-      Session
-    </div>
-
-    <Input
+    <!-- Formulaire d'ajout avec composant réutilisable -->
+    <AddForm
+      title="Ajouter une session"
+      label="Session"
       v-model="newSessionLabel"
       placeholder="juin, septembre, janvier..."
-      :disabled="isAdding"
-      class="w-64"
-    />
-
-    <Button
-      @click="handleAddSession"
-      :disabled="!newSessionLabel || isAdding"
       :loading="isAdding"
-      text="Ajouter"
-      variant="add"
-      class="rounded-r-md"
+      :disabled="!newSessionLabel"
+      @submit="handleAddSession"
     />
-  </div>
-</div>
 
     <!-- Notification -->
     <Notification
@@ -62,25 +46,25 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, onMounted } from 'vue'
+import { useSessionsStore } from '@/stores/sessions'
 import NavBreadcrumb from '@/components/NavBreadcrumb.vue'
 import SessionCard from '@/components/SessionCard.vue'
 import LoadingMessage from '@/components/LoadingMessage.vue'
 import EmptyState from '@/components/EmptyState.vue'
-import Input from '@/components/Input.vue'
-import Button from '@/components/Button.vue'
+import AddForm from '@/components/AddForm.vue'
 import Notification from '@/components/Notification.vue'
-import { getSessions, addSession } from '@/service/listSessionsService'
 
-const router = useRouter()
+const sessionsStore = useSessionsStore()
 
-// État local
-const months = ref([])
-const loading = ref(false)
+// État local pour le formulaire uniquement
 const newSessionLabel = ref('')
 const isAdding = ref(false)
 const currentNotification = ref(null)
+
+// Utiliser computed pour la réactivité avec le store
+const months = computed(() => sessionsStore.sessions)
+const loading = computed(() => sessionsStore.isLoading)
 
 // Fonction pour afficher une notification
 function showNotification(message, type = 'success') {
@@ -90,37 +74,28 @@ function showNotification(message, type = 'success') {
   }, 3000)
 }
 
-// Charger toutes les sessions
+// Charger toutes les sessions via le store
 async function loadSessions() {
-  loading.value = true
   try {
-    months.value = await getSessions()
+    await sessionsStore.fetchSessions()
   } catch (error) {
     console.error("Erreur chargement sessions:", error)
     showNotification(`Erreur: ${error.message}`, 'error')
-  } finally {
-    loading.value = false
   }
 }
 
-// Ajouter une session
+// Ajouter une session via le store
 async function handleAddSession() {
   if (!newSessionLabel.value.trim()) {
-    showNotification('Veuillez saisir le nom de la session', 'error')
+    showNotification('Veuillez entrer un nom de session', 'error')
     return
   }
 
   isAdding.value = true
   try {
-    const newSession = await addSession(newSessionLabel.value.trim())
-
-    // Ajouter la session à la liste locale
-    months.value.unshift(newSession)
-
-    // Réinitialiser le formulaire
+    await sessionsStore.createSession(newSessionLabel.value.trim())
     newSessionLabel.value = ''
-
-    showNotification("Session ajoutée avec succès!")
+    showNotification('Session ajoutée avec succès!')
   } catch (error) {
     console.error("Erreur ajout session:", error)
     showNotification(`Erreur: ${error.message}`, 'error')
@@ -129,8 +104,7 @@ async function handleAddSession() {
   }
 }
 
-// Charger les données au montage
-onMounted(async () => {
-  await loadSessions()
+onMounted(() => {
+  loadSessions()
 })
 </script>

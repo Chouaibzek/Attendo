@@ -24,34 +24,18 @@
       </div>
     </div>
 
-    <!-- Formulaire d'ajout d'UE -->
-    <div class="bg-white rounded-lg shadow-md p-6 mb-6">
-      <h2 class="text-lg font-semibold text-gray-900 mb-4">Ajouter une UE à la session</h2>
-
-      <div class="flex items-center gap-2">
-        <div class="border border-gray-300 px-4 py-2 bg-gray-100 rounded-l-md">
-          UE
-        </div>
-
-        <Select
-          v-model="selectedUe"
-          :options="ueOptions"
-          placeholder="Sélectionner une UE"
-          :disabled="isAdding"
-          class="border border-gray-300 px-4 py-2 w-64 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-        />
-
-        <Button
-          @click="handleAddUe"
-          :disabled="!selectedUe || isAdding"
-          :loading="isAdding"
-          text="Ajouter"
-          variant="add"
-          class="rounded-r-md"
-        >
-        </Button>
-      </div>
-    </div>
+    <!-- Formulaire d'ajout avec composant réutilisable -->
+    <AddForm
+      title="Ajouter une UE à la session"
+      label="UE"
+      input-type="select"
+      v-model="selectedUe"
+      :options="ueOptions"
+      placeholder="Sélectionner une UE"
+      :loading="isAdding"
+      :disabled="!selectedUe"
+      @submit="handleAddUe"
+    />
 
     <!-- Notification -->
     <Notification
@@ -71,8 +55,7 @@ import NavBreadcrumb from '@/components/NavBreadcrumb.vue'
 import SessionCard from '@/components/SessionCard.vue'
 import LoadingMessage from '@/components/LoadingMessage.vue'
 import EmptyState from '@/components/EmptyState.vue'
-import Select from '@/components/Select.vue'
-import Button from '@/components/Button.vue'
+import AddForm from '@/components/AddForm.vue'
 import Notification from '@/components/Notification.vue'
 import { getSessionById } from '@/service/listSessionsService'
 import { getUesBySession, getAvailableUeForSession, addUeToSession } from '@/service/ueService'

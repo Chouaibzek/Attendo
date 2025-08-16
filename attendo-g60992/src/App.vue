@@ -13,13 +13,21 @@
         <li><router-link to="/apropos" class="text-gray-600 hover:text-gray-900 no-underline">À propos</router-link></li>
       </ul>
 
-      <!-- Bouton avec gestion explicite des événements -->
-      <button v-if="user" @click="handleSignOut" class="border border-gray-300 rounded px-4 py-1 hover:bg-gray-50">
-        Déconnexion
-      </button>
-      <button v-else @click="handleSignIn" class="border border-gray-300 rounded px-4 py-1 hover:bg-gray-50">
-        Connexion
-      </button>
+      <!-- Boutons avec composant Button réutilisable -->
+      <Button
+        v-if="user"
+        @click="handleSignOut"
+        text="Déconnexion"
+        variant="outline"
+        class="text-sm"
+      />
+      <Button
+        v-else
+        @click="handleSignIn"
+        text="Connexion"
+        variant="outline"
+        class="text-sm"
+      />
     </nav>
 
     <main class="w-full px-4 py-4">
@@ -41,6 +49,7 @@ import { ref, onMounted } from 'vue'
 import { supabase } from './supabase'
 import { useRouter } from 'vue-router'
 import Notification from './components/Notification.vue'
+import Button from './components/Button.vue'
 
 const user = ref(null)
 const router = useRouter()

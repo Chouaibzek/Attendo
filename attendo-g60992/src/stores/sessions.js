@@ -61,25 +61,21 @@ export const useSessionsStore = defineStore('sessions', () => {
     }
   }
 
-  async function createSession(sessionData) {
+  async function createSession(sessionLabel) {
     try {
       isLoading.value = true
       error.value = null
 
-      const authStore = useAuthStore()
-      if (authStore.isAuthenticated) {
-        sessionData.user_id = authStore.userId
-      }
+      // Passer directement le label au service
+      const newSession = await addSession(sessionLabel)
 
-      const newSession = await addSession(sessionData)
-
-      // Mettre à jour la liste locale
+      // Mettre à jour la liste locale (ajouter au début pour l'ordre décroissant)
       if (newSession) {
-        sessions.value.push(newSession)
+        sessions.value.unshift(newSession)
 
         // Mettre à jour les mois disponibles si nécessaire
-        if (!availableMonths.value.includes(newSession.month)) {
-          availableMonths.value.push(newSession.month)
+        if (newSession.label && !availableMonths.value.some(month => month.label === newSession.label)) {
+          availableMonths.value.push({ id: newSession.id, label: newSession.label })
         }
 
         // Mettre à jour les statistiques
@@ -90,7 +86,7 @@ export const useSessionsStore = defineStore('sessions', () => {
     } catch (err) {
       error.value = err.message || 'Erreur lors de la création de la session'
       console.error('Erreur de création de session:', err)
-      return null
+      throw err // Propager l'erreur au lieu de retourner null
     } finally {
       isLoading.value = false
     }
